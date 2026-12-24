@@ -56,3 +56,14 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 0;bo
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:8px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;width:max-content;max-width:90vw}
 #toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+[hidden]{display:none!important}
+.hero{display:grid;grid-template-columns:104px 1fr;gap:16px;align-items:center;padding-top:14px}
+.mic{width:104px;height:104px;border-radius:50%;background:#cf2e2e;color:#fff;border:9px solid #a82222;padding:0}
+.mic svg{width:44px;height:44px}
+.mic.on{background:#fff;color:#a82222;border-color:#f0bd1b;animation:beat 1.3s ease-in-out infinite}
+@keyframes beat{50%{border-color:#fff}}
+@media(prefers-reduced-motion:reduce){.mic.on{animation:none}}
+.gain{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1.5px solid var(--line)}
+.gain strong{font:700 24px "Barlow Condensed",sans-serif;white-space:nowrap;color:var(--mute)}.gain .up{color:light-dark(#1f7a3d,#7fd79b)}
+.list .pickc{width:100%;justify-content:flex-start;border:0;border-bottom:1.5px solid var(--line);border-radius:0;padding:14px 0;color:inherit;font:600 22px "Barlow Condensed",sans-serif}
+summary{min-height:44px;padding:9px 0;cursor:pointer;font-weight:600}details[open]>*+*{margin-top:10px}

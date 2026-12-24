@@ -10,7 +10,7 @@
     ['Tractions', 0], ['Tirage vertical', 0], ['Tirage horizontal', 0], ['Rowing haltère', 0], ['Dips', 0], ['Pompes', 0],
     ['Presse à cuisses', 0], ['Fentes', 0], ['Squat bulgare', 0], ['Leg extension', 0], ['Leg curl', 0], ['Mollets debout', 0],
     ['Élévations latérales', 0], ['Oiseau', 0], ['Écartés', 0], ['Curl biceps', 0], ['Curl marteau', 0],
-    ['Extension triceps', 0], ['Face pull', 0], ['Gainage', 0], ['Relevé de jambes', 0]
+    ['Extension triceps', 0], ['Face pull', 0], ['Gainage', 0], ['Relevé de jambes', 0], ['Goblet squat', 0], ['Hack squat', 0], ['Crunch', 0], ['Vélo', 0], ['Rameur', 0], ['Tapis de course', 0]
   ];
   const norm = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const isBar = name => EXOS.some(e => e[1] && norm(e[0]) === norm(name));
@@ -26,17 +26,18 @@
     for (const p of [25, 20, 15, 10, 5, 2.5, 1.25]) while (side >= p - 1e-9) { out.push(p); side -= p; }
     return side > 1e-9 ? null : out;
   }
+  const time = v => v >= 120 && v % 60 === 0 ? v / 60 + ' min' : v + ' s';
   // « 4 × 8 à 60 kg, 1 × 6 à 65 kg »
   function setsText(sets) {
     const g = [];
     for (const s of sets) {
       const r = num(s.reps), k = num(s.kg); if (!r) continue;
       const l = g[g.length - 1];
-      if (l && l.r === r && l.k === k) l.n++; else g.push({ n: 1, r, k });
+      if (l && l.r === r && l.k === k && l.u === s.u) l.n++; else g.push({ n: 1, r, k, u: s.u });
     }
-    return g.map(x => `${x.n} × ${kg(x.r)}${x.k ? ` à ${kg(x.k)} kg` : ''}`).join(', ');
+    return g.map(x => `${x.n} × ${x.u === 's' ? time(x.r) : kg(x.r)}${x.k ? ` à ${kg(x.k)} kg` : ''}`).join(', ');
   }
-  const top = sets => sets.reduce((m, s) => num(s.reps) ? Math.max(m, num(s.kg)) : m, 0);
+  const top = sets => sets.reduce((m, s) => Math.max(m, num(s.kg)), 0);
   const byDate = (a, b) => a.date.localeCompare(b.date) || a.created - b.created;
   const ofClient = (state, id) => state.sessions.filter(s => s.clientId === id).sort(byDate);
   function lastPerf(state, session, name) {
@@ -44,8 +45,11 @@
     for (const s of prev) { const x = s.exos.find(e => norm(e.name) === norm(name) && setsText(e.sets)); if (x) return { date: s.date, sets: x.sets }; }
     return null;
   }
+  // Charge max par séance ; sans charge, meilleur nombre de répétitions ou de secondes.
   function progress(state, clientId, name) {
-    return ofClient(state, clientId).map(s => ({ date: s.date, kg: Math.max(0, ...s.exos.filter(e => norm(e.name) === norm(name)).map(e => top(e.sets))) })).filter(p => p.kg > 0);
+    const all = ofClient(state, clientId).map(s => ({ date: s.date, sets: s.exos.filter(e => norm(e.name) === norm(name)).flatMap(e => e.sets).filter(t => num(t.reps) || num(t.kg)) })).filter(p => p.sets.length);
+    const unit = all.some(p => top(p.sets) > 0) ? 'kg' : all.some(p => p.sets.some(t => t.u === 's')) ? 's' : 'rép.';
+    return { unit, pts: all.map(p => ({ date: p.date, v: unit === 'kg' ? top(p.sets) : Math.max(...p.sets.map(t => num(t.reps))) })).filter(p => p.v > 0) };
   }
   function phone(p) {
     let d = String(p || '').replace(/[^\d+]/g, '');
