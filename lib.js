@@ -45,12 +45,6 @@
     for (const s of prev) { const x = s.exos.find(e => norm(e.name) === norm(name) && setsText(e.sets)); if (x) return { date: s.date, sets: x.sets }; }
     return null;
   }
-  // Charge max par séance ; sans charge, meilleur nombre de répétitions ou de secondes.
-  function progress(state, clientId, name) {
-    const all = ofClient(state, clientId).map(s => ({ date: s.date, sets: s.exos.filter(e => norm(e.name) === norm(name)).flatMap(e => e.sets).filter(t => num(t.reps) || num(t.kg)) })).filter(p => p.sets.length);
-    const unit = all.some(p => top(p.sets) > 0) ? 'kg' : all.some(p => p.sets.some(t => t.u === 's')) ? 's' : 'rép.';
-    return { unit, pts: all.map(p => ({ date: p.date, v: unit === 'kg' ? top(p.sets) : Math.max(...p.sets.map(t => num(t.reps))) })).filter(p => p.v > 0) };
-  }
   function phone(p) {
     let d = String(p || '').replace(/[^\d+]/g, '');
     if (d[0] === '+') return d.slice(1);
@@ -95,6 +89,6 @@
       o.clients.every(c => c && typeof c.id === 'string' && typeof c.name === 'string') &&
       o.sessions.every(s => s && typeof s.id === 'string' && typeof s.clientId === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.date) && Array.isArray(s.exos) && s.exos.every(e => e && typeof e.name === 'string' && Array.isArray(e.sets)));
   }
-  const api = { FEEL, ZONES, LEVEL, EXOS, norm, isBar, num, kg, today, uid, plates, setsText, top, ofClient, lastPerf, progress, phone, clientLink, readClientLink, replyText, readReply, message, validBackup };
+  const api = { FEEL, ZONES, LEVEL, EXOS, norm, isBar, num, kg, today, uid, plates, setsText, top, ofClient, lastPerf, phone, clientLink, readClientLink, replyText, readReply, message, validBackup };
   if (typeof module !== 'undefined') module.exports = api; else root.Lib = api;
 })(this);

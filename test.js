@@ -1,9 +1,9 @@
-const test = require('node:test'), a = require('node:assert/strict'), L = require('./lib.js');
+const test = require('node:test'), a = require('node:assert/strict'), L = require('./lib.js'), St = require('./stats.js');
 const S = (k, r) => ({ kg: k, reps: r });
 test('disques par côté', () => { a.deepEqual(L.plates(100), [25, 15]); a.deepEqual(L.plates(20), []); a.equal(L.plates(15), null); a.equal(L.plates(61), null); a.deepEqual(L.plates(62.5), [20, 1.25]); });
 test('séries regroupées, virgule acceptée', () => { a.equal(L.setsText([S('60', '8'), S('60', '8'), S('62,5', '6'), S('', '')]), '2 × 8 à 60 kg, 1 × 6 à 62,5 kg'); a.equal(L.setsText([S('', '12')]), '1 × 12'); });
 const st = { sessions: [{ id: 'aaaaaa1', clientId: 'c', date: '2026-12-01', created: 1, exos: [{ name: 'squat', sets: [S(60, 8)] }] }, { id: 'aaaaaa2', clientId: 'c', date: '2026-12-08', created: 2, exos: [{ name: 'Squat', sets: [S(70, 5)] }] }, { id: 'aaaaaa3', clientId: 'autre', date: '2026-12-05', created: 3, exos: [{ name: 'Squat', sets: [S(200, 1)] }] }] };
-test('dernière perf et progression, par client', () => { a.equal(L.lastPerf(st, st.sessions[1], 'Squat').date, '2026-12-01'); a.equal(L.lastPerf(st, st.sessions[0], 'Squat'), null); a.deepEqual(L.progress(st, 'c', 'SQUAT').pts.map(p => p.v), [60, 70]); });
+test('dernière perf et progression, par client', () => { a.equal(L.lastPerf(st, st.sessions[1], 'Squat').date, '2026-12-01'); a.equal(L.lastPerf(st, st.sessions[0], 'Squat'), null); a.deepEqual(St.exercise(st, 'c', 'SQUAT').pts.map(p => p.v), [60, 70]); });
 test('téléphone français', () => { a.equal(L.phone('06 12 34 56 78'), '33612345678'); a.equal(L.phone('+32 470'), '32470'); });
 test('lien client aller-retour, accents et emoji', () => { const s = { ...st.sessions[0], comment: 'Génial 💪' }; const u = L.clientLink('https://x/', s, { name: 'Zoé Test' }, { name: 'Juju', phone: '0612345678' }); const r = L.readClientLink(u.split('#c=')[1]); a.equal(r.first, 'Zoé'); a.equal(r.comment, 'Génial 💪'); a.equal(r.exos[0][1], '1 × 8 à 60 kg'); a.equal(L.readClientLink('abc'), null); });
 test('réponse client aller-retour', () => { const f = { difficulty: 8, feeling: 'Bien', level: 'Fortes', zones: ['Épaules', 'Mollets'], note: 'dos\nun peu raide' }; const r = L.readReply('[24/12] Zoé: ' + L.replyText('aaaaaa1', f)); a.equal(r.id, 'aaaaaa1'); a.deepEqual(r.fb, { ...f, note: 'dos un peu raide' }); a.equal(L.readReply('salut'), null); a.equal(L.readReply('JUJU.aaaaaa1.11.0.0.0'), null); });
@@ -41,3 +41,16 @@ test('prochaine séance sans ponctuation', () => {
 });
 test('pauses de dictée', () => { a.equal(P.join('squat 4 séries de 8', 'à 60 kg'), 'squat 4 séries de 8 à 60 kg'); a.equal(P.join('squat', 'développé couché'), 'squat. développé couché'); });
 test('date dite en clair', () => { a.equal(L.today(go('Le 10 décembre, squat 3 fois 5').date), '2026-12-10'); a.equal(L.today(go('le 28 décembre squat 3 fois 5').date), '2025-12-28'); a.equal(sh(go('le 10 décembre avec Camille squat 4 fois 8 à 60 kg')), 'Squat 4 × 8 à 60 kg'); });
+
+/* ---- suivi ---- */
+test('suivi : totaux, périodes et regroupement', () => {
+  const now = new Date(2026, 11, 25), o = St.overview(st, 'c', '8s', now);
+  a.equal(o.count, 2); a.equal(o.volume, 60 * 8 + 70 * 5); a.equal(o.frequency.length, 8); a.equal(o.frequency[7].from, '2026-12-21'); a.equal(o.frequency.reduce((v, b) => v + b.v, 0), 2);
+  a.deepEqual(o.load.map(p => p.v), [480, 350]); a.deepEqual(o.muscles, [['Cuisses', 2]]);
+  a.equal(St.buckets('6m', now)[0].from, '2026-07-01'); a.equal(St.overview(st, 'c', '8s', new Date(2027, 5, 1)).count, 0);
+  const many = { sessions: Array.from({ length: 20 }, (_, i) => ({ id: 'x' + i, clientId: 'c', date: L.today(new Date(2026, 11, 20 - i)), created: i, exos: [{ name: 'Squat', sets: [S('62,5', 4)] }] })) };
+  const m = St.overview(many, 'c', '8s', now); a.equal(m.grouped, true); a.equal(m.load.reduce((v, b) => v + b.v, 0), 5000);
+});
+test('suivi : unités et durées', () => { const x = { sessions: [{ id: 'a', clientId: 'c', date: '2026-12-01', created: 1, exos: [{ name: 'Gainage', sets: [{ reps: '45', kg: '', u: 's' }] }, { name: 'Tractions', sets: [S('', 6), S('', 8)] }] }] }; a.equal(St.exercise(x, 'c', 'gainage').unit, 's'); a.deepEqual(St.exercise(x, 'c', 'tractions').pts.map(p => p.v), [8]); a.equal(St.overview(x, 'c', '8s', new Date(2026, 11, 5)).volume, 0); });
+test('chaque exercice connu a un muscle', () => { for (const n of [...L.EXOS.map(e => e[0]), ...P.NAMES]) a.notEqual(St.muscle(n), 'Autres', n); a.equal(St.muscle('Leg curl'), 'Fessiers et ischios'); a.equal(St.muscle('Curl biceps'), 'Bras'); a.equal(St.muscle('Développé militaire'), 'Épaules'); a.equal(St.muscle('Développé couché'), 'Pectoraux'); });
+test('graduations rondes', () => { a.deepEqual(St.ticks(60, 80), [60, 70, 80]); a.equal(St.ticks(0, 3200, true)[0], 0); a.ok(St.ticks(70, 70).length >= 2); });
