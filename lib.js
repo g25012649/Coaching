@@ -69,10 +69,10 @@
     let t = `Mon retour de séance\nDifficulté : ${f.difficulty}/10\nRessenti : ${f.feeling}\nCourbatures : ${f.level.toLowerCase()}${zones.length ? ' (' + zones.join(', ').toLowerCase() + ')' : ''}\n`;
     if (f.note.trim()) t += `Remarque : ${f.note.trim().replace(/\s+/g, ' ')}\n`;
     const mask = zones.reduce((m, z) => m + 2 ** ZONES.indexOf(z), 0);
-    return t + `Code : JUJU.${id}.${f.difficulty}.${FEEL.indexOf(f.feeling)}.${LEVEL.indexOf(f.level)}.${mask}`;
+    return t + `Code : COACH.${id}.${f.difficulty}.${FEEL.indexOf(f.feeling)}.${LEVEL.indexOf(f.level)}.${mask}`;
   }
   function readReply(t) {
-    const m = /JUJU\.([a-z0-9]{6,20})\.(\d+)\.(\d)\.(\d)\.(\d+)/.exec(t || ''); if (!m) return null;
+    const m = /(?:COACH|JUJU)\.([a-z0-9]{6,20})\.(\d+)\.(\d)\.(\d)\.(\d+)/.exec(t || ''); if (!m) return null;
     const d = +m[2], feeling = FEEL[m[3]], level = LEVEL[m[4]];
     if (d < 1 || d > 10 || !feeling || !level) return null;
     return { id: m[1], fb: { difficulty: d, feeling, level, zones: ZONES.filter((z, i) => (+m[5] >> i) & 1), note: (/^Remarque : (.*)$/m.exec(t) || [])[1] || '' } };

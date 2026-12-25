@@ -1,4 +1,4 @@
-# Juju, carnet de muscu
+# Coaching Julien
 
 Appli web statique pour coach de musculation. Aucune dépendance, aucun serveur : les données restent dans le navigateur du coach.
 

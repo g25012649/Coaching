@@ -20,7 +20,7 @@ function save() {
 const client = id => state.clients.find(c => c.id === id);
 const session = id => state.sessions.find(s => s.id === id);
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
-const page = (title, sub, back, body, right = '', hero = '') => `<header><div><div class="bar">${back ? `<a href="${back[0]}">‹ ${esc(back[1])}</a>` : '<span class="brand">Juju</span>'}${right}</div>${title ? `<h1>${esc(title)}</h1>` : ''}${sub ? `<p class="sub">${esc(sub)}</p>` : ''}${hero}</div></header><main>${body}</main>`;
+const page = (title, sub, back, body, right = '', hero = '') => `<header><div><div class="bar">${back ? `<a href="${back[0]}">‹ ${esc(back[1])}</a>` : '<span class="brand">Coaching Julien</span>'}${right}</div>${title ? `<h1>${esc(title)}</h1>` : ''}${sub ? `<p class="sub">${esc(sub)}</p>` : ''}${hero}</div></header><main>${body}</main>`;
 const status = s => s.fb ? '<span class="st">Retour reçu</span>' : s.sentAt ? '<span class="st">Envoyée</span>' : '';
 const first = c => c.name.trim().split(/\s+/)[0];
 const field = (id, label, val, attrs = '') => `<div><label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" ${attrs}></div>`;
@@ -291,7 +291,7 @@ async function give(f) {
   } catch (e) { if (e.name !== 'AbortError') toast('Partage impossible, réessaie'); return false; }
 }
 async function backup() {
-  if (!await give(new File([JSON.stringify(state)], `juju-sauvegarde-${L.today()}.json`, { type: 'application/json' })) || broken) return;
+  if (!await give(new File([JSON.stringify(state)], `coaching-julien-sauvegarde-${L.today()}.json`, { type: 'application/json' })) || broken) return;
   state.backupAt = Date.now(); save(); render(); toast('Sauvegarde créée');
 }
 function newSession(c, from) {

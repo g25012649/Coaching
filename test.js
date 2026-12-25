@@ -80,3 +80,4 @@ test('compte rendu : comparaison, sans regarder les séances suivantes', () => {
   a.equal(Rp.table(state, b)[0].evo, '+5 kg'); a.deepEqual(Rp.charts(state, b)[0].pts.map(p => p.v), [60, 65]); a.equal(Rp.charts(state, A).length, 0);
 });
 test('fichier Word : zip lisible', () => { const f = Dx.make([['title', 'A & <b>\u0001'], ['text', 'é\nligne 2'], ['table', ['x'], [['y']], [1]]]), t = new TextDecoder().decode(f); a.equal(t.slice(0, 2), 'PK'); a.match(t, /A &amp; &lt;b&gt;</); });
+test('les réponses déjà envoyées avec l’ancien code restent lisibles', () => { a.equal(L.readReply('Code : JUJU.aaaaaa1.8.3.2.128').id, 'aaaaaa1'); a.match(L.replyText('aaaaaa1', { difficulty: 8, feeling: 'Bien', level: 'Aucune', zones: [], note: '' }), /COACH\.aaaaaa1/); });
