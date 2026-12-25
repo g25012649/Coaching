@@ -25,26 +25,59 @@ const status = s => s.fb ? '<span class="st">Retour reçu</span>' : s.sentAt ? '
 const first = c => c.name.trim().split(/\s+/)[0];
 const field = (id, label, val, attrs = '') => `<div><label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" ${attrs}></div>`;
 
-const plates = total => { const p = L.plates(total); return p && total ? (p.length ? `Par côté : ${p.map(L.kg).join(' + ')} (barre de 20 kg)` : 'Barre de 20 kg à vide') : ''; };
+const plates = total => { const p = L.plates(total); return p && total ? (p.length ? `Par côté : ${p.map(L.kg).join(' + ')} (barre de 20 kg)` : 'Barre de 20 kg à vide') : ''; };
 
+// Barre vue de face, un côté : disques aux couleurs habituelles, du plus lourd au plus léger.
+const DISC = { 25: [64, 9], 20: [64, 8], 15: [54, 8], 10: [44, 8], 5: [32, 7], 2.5: [24, 6], 1.25: [18, 5] };
+function barbell(total) {
+  const p = L.plates(total); if (!total || !p) return '';
+  let x = 34; const discs = p.map(k => { const [h, w] = DISC[k] || [40, 7], o = `<rect class="d${String(k).replace('.', '-')}" x="${x}" y="${36 - h / 2}" width="${w}" height="${h}" rx="2"/>`; x += w + 2; return o; }).join('');
+  return `<div class="barbell"><svg viewBox="0 0 150 72" aria-hidden="true"><rect class="rod" x="0" y="33.5" width="30" height="5" rx="1"/><rect class="rod" x="28" y="26" width="4" height="20" rx="1"/><rect class="rod" x="32" y="31" width="112" height="10" rx="2"/>${discs}</svg><span>${plates(total)}</span></div>`;
+}
 /* ---------- écrans ---------- */
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v7a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z"/></svg>';
+const icon = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const PEN = icon('M4 20h4L19 9l-4-4L4 16v4ZM13 7l4 4'), DOC = icon('M7 3h7l4 4v14H7ZM14 3v4h4M10 12h5M10 16h5'), PLUS = icon('M12 5v14M5 12h14');
+const NAV = [['#/', 'Accueil', icon('M4 11l8-7 8 7v9h-5v-6H9v6H4Z')], ['#/clients', 'Clients', icon('M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6M18 14.5c2.200.8 3.5 2.800 3.5 5.5')], ['#/dicter', 'Séance', PLUS], ['#/reglages', 'Réglages', icon('M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z')]];
+const nav = kind => { const on = { '': 0, client: 1, clients: 1, nouveau: 1, seance: 1, dicter: 2, ecrire: 2, plusieurs: 2, qui: 2, reglages: 3, aide: 3 }[kind || ''] ?? 0; return `<nav class="nav" aria-label="Menu"><div>${NAV.map(([h, t, i], k) => `<a href="${h}"${k === on ? ' aria-current="page"' : ''}>${i}<span>${t}</span></a>`).join('')}</div></nav>`; };
+const face = c => `<span class="face" aria-hidden="true">${esc(c.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase())}</span>`;
+const row = c => { const l = L.ofClient(state, c.id), z = l[l.length - 1]; return `<li data-n="${esc(L.norm(c.name))}"><a href="#/client/${esc(c.id)}">${face(c)}<span class="main"><b>${esc(c.name)}</b><span class="mute">${z ? `${l.length} séance${l.length > 1 ? 's' : ''}, la dernière le ${short(z.date)}` : 'Pas encore de séance'}</span></span></a></li>`; };
+const plus = (d, n) => { const x = S.day(d); x.setDate(x.getDate() + n); return L.today(x); };
+/* Semaine : toucher un jour montre ses séances. */
+let dayOn = L.today();
+function week() {
+  const t = L.today(), mon = plus(dayOn, -((S.day(dayOn).getDay() + 6) % 7)), days = Array.from({ length: 7 }, (_, i) => plus(mon, i)), of = d => state.sessions.filter(s => s.date === d && client(s.clientId)), l = of(dayOn), n = days.reduce((k, d) => k + of(d).length, 0);
+  return `<section class="stack" id="week"><div class="head"><h2>${days.includes(t) ? 'Cette semaine' : 'Semaine du ' + short(mon)}</h2><span class="flip"><button data-a="day" data-v="${plus(dayOn, -7)}" data-k="prev" aria-label="Semaine précédente">‹</button><button data-a="day" data-v="${plus(dayOn, 7)}" data-k="next" aria-label="Semaine suivante">›</button></span></div>
+    <div class="week">${days.map(d => { const k = of(d).length; return `<button data-a="day" data-v="${d}" aria-pressed="${d === dayOn}" class="${d === t ? 'today' : ''}" aria-label="${esc(date(d))}, ${k} séance${k > 1 ? 's' : ''}"><span>${date(d, { weekday: 'short' }).slice(0, 3)}</span><b>${+d.slice(8)}</b><i>${k ? (k > 1 ? k : '•') : ''}</i></button>`; }).join('')}</div>
+    ${l.length ? `<ul class="list">${l.map(s => `<li><a href="#/seance/${esc(s.id)}"><span class="main"><b>${esc(client(s.clientId).name)}</b><span class="mute clip">${esc(s.exos.map(e => e.name).filter(Boolean).join(', ') || 'Sans exercice')}</span></span></a></li>`).join('')}</ul>` : `<p class="mute">Aucune séance ${dayOn === t ? "aujourd'hui" : 'le ' + date(dayOn, { weekday: 'long', day: 'numeric' })}${n ? `, ${n} sur la semaine` : ''}.</p>`}</section>`;
+}
+const HELP = `<ol class="how"><li><b>Raconte ta séance</b><span>Parle, écris ou colle un texte : client, exercices, séries et charges.</span></li><li><b>Vérifie</b><span>L'appli range tout dans la fiche du client. Tu corriges si besoin.</span></li><li><b>Crée le compte rendu</b><span>Progression, graphiques et proposition pour la suite, à modifier et à partager.</span></li></ol>`;
 const old = () => state.sessions.length && Date.now() - (state.backupAt || 0) > 14 * 864e5;
 const byName = () => [...state.clients].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
 function vHome() {
   const ios = /iPhone|iPad/.test(navigator.userAgent);
-  const rows = byName().map(c => { const l = L.ofClient(state, c.id).pop(); return `<li><a href="#/client/${esc(c.id)}"><span><b>${esc(c.name)}</b><span class="mute">${l ? 'Dernière séance le ' + short(l.date) : 'Pas encore de séance'}</span></span></a></li>`; }).join('');
+  const seen = c => (L.ofClient(state, c.id).pop() || { date: '' }).date, recent = byName().sort((a, b) => seen(b).localeCompare(seen(a))).slice(0, 4);
+  const todo = state.sessions.filter(s => !s.report && client(s.clientId) && s.exos.some(e => e.name) && s.date >= plus(L.today(), -14)).sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created).slice(0, 3);
   return page('', '', null, `
     ${broken ? '<div class="note"><p>Les données de cet appareil sont illisibles. Elles n\'ont pas été effacées. Restaure ta dernière sauvegarde dans les réglages.</p></div>' : ''}
     ${ios && !installed() ? '<div class="note"><h3>Installe d\'abord l\'appli</h3><p>Dans Safari, touche Partager, puis « Sur l\'écran d\'accueil ». Les séances saisies ici ne passent pas dans l\'appli installée.</p></div>' : ''}
-    <section class="stack"><div class="head"><h2>Clients</h2><a class="btn" href="#/nouveau">Ajouter</a></div>
-    ${rows ? `<ul class="list">${rows}</ul>` : '<p class="mute">Raconte ta première séance : la fiche du client se crée toute seule.</p>'}</section>
-    ${state.sessions.some(s => s.sentAt && !s.fb) ? '<a class="btn wide" href="#/reponse">Enregistrer la réponse d\'un client</a>' : ''}
-    ${old() ? '<div class="note"><p>Tes séances ne sont que sur ce téléphone.</p><button class="plain" data-a="backup">Faire une sauvegarde</button></div>' : ''}`,
-    '<a href="#/reglages">Réglages</a>', `<div class="hero"><button class="mic" data-a="talk" data-h="#/dicter" aria-label="Raconter une séance">${MIC}</button><h1>Raconter une séance</h1><p>Client, exercices, séries et charges : parle normalement, l'appli range tout.</p><a class="btn wide" href="#/ecrire">Écrire ou coller un texte</a></div>`);
+    <section class="stack start"><h1>Nouvelle séance</h1><p>Donne le client, les exercices, les séries et les charges. L'appli range tout.</p>
+      <button class="talk" data-a="talk" data-h="#/dicter"><span class="mic">${MIC}</span>Raconter à la voix</button><a class="btn wide" href="#/ecrire">${PEN}Écrire ou coller un texte</a></section>
+    ${state.clients.length ? '' : `<section class="stack"><h2>Comment ça marche</h2>${HELP}<button class="wide" data-a="example">Essayer avec un exemple</button></section>`}
+    ${state.sessions.length ? week() : ''}
+    ${todo.length ? `<section class="stack"><h2>Comptes rendus à créer</h2><ul class="list">${todo.map(s => `<li><a href="#/seance/${esc(s.id)}">${DOC}<span class="main"><b>${esc(client(s.clientId).name)}</b><span class="mute">${esc(cap(date(s.date)))}</span></span></a></li>`).join('')}</ul></section>` : ''}
+    ${state.sessions.some(s => s.sentAt && !s.fb) ? '<section class="stack"><h2>Réponses attendues</h2><p class="mute">Un client t\'a répondu ? Colle son message ici.</p><a class="btn wide" href="#/reponse">Enregistrer la réponse d\'un client</a></section>' : ''}
+    ${recent.length ? `<section class="stack"><div class="head"><h2>${state.clients.length > 4 ? 'Clients récents' : 'Clients'}</h2><a class="btn" href="${state.clients.length > 4 ? '#/clients' : '#/nouveau'}">${state.clients.length > 4 ? 'Voir tous' : 'Ajouter'}</a></div><ul class="list">${recent.map(row).join('')}</ul></section>` : ''}
+    ${old() ? '<section class="stack"><h2>Pense à sauvegarder</h2><p class="mute">Tes séances ne sont que sur ce téléphone.</p><button class="wide" data-a="backup">Faire une sauvegarde</button></section>' : ''}`,
+    `<span class="mute">${cap(date(L.today()))}</span>`);
 }
-const vNew = () => page('Nouveau client', '', ['#/', 'Accueil'], `<form class="stack" data-f="client">${field('cname', 'Prénom et nom', '', 'autocomplete="off" required')}<button class="pri wide">Ajouter le client</button></form>`);
-const vReply = () => page('Réponse d\'un client', 'Colle le message reçu en entier, avec le code à la fin.', ['#/', 'Accueil'], '<div class="stack"><textarea id="reply" rows="7" aria-label="Réponse du client"></textarea><button class="pri wide" data-a="reply">Enregistrer la réponse</button></div>');
+const vClients = () => page('Clients', '', null, `<a class="btn pri wide" href="#/nouveau">${PLUS}Ajouter un client</a>
+  ${state.clients.length ? `<section class="stack">${state.clients.length > 5 ? '<input id="find" type="search" aria-label="Chercher un client" placeholder="Chercher un client" autocomplete="off">' : ''}<ul class="list">${byName().map(row).join('')}</ul><p class="mute" id="none" hidden>Aucun client à ce nom.</p></section>` : '<section class="stack"><h2>Aucun client</h2><p class="mute">La fiche se crée toute seule quand tu racontes une séance avec un nouveau prénom.</p></section>'}`);
+const vHelp = () => page('Comment ça marche', '', ['#/reglages', 'Réglages'], `<section class="stack">${HELP}<button class="wide" data-a="example">Essayer avec un exemple</button></section>
+  <section class="stack"><h2>Comment le dire</h2><p>« Squat, 4 séries de 8 à 60 kilos, la dernière à 65. »</p><p>« Gainage 3 fois 45 secondes. »</p><p>« Un peu mal au genou. La prochaine fois on monte à 70 au squat. »</p></section>
+  <section class="stack"><h2>À quoi servent les onglets</h2><p><b>Suivi</b> : les graphiques de progression du client.</p><p><b>Séances</b> : toutes ses séances, à ouvrir ou à corriger.</p><p><b>Fiche</b> : son numéro, son objectif, et la suppression en fin de coaching.</p></section>`);
+const vNew = () => page('Nouveau client', '', ['#/clients', 'Clients'], `<form class="stack card" data-f="client">${field('cname', 'Prénom et nom', '', 'autocomplete="off" required')}<button class="pri wide">Ajouter le client</button></form>`);
+const vReply = () => page('Réponse d\'un client', 'Colle le message reçu en entier, avec le code à la fin.', ['#/', 'Accueil'], '<div class="stack card"><textarea id="reply" rows="7" aria-label="Réponse du client"></textarea><button class="pri wide" data-a="reply">Enregistrer la réponse</button></div>');
 
 /* ---------- suivi ---------- */
 let period = '8s', measure = 'top';
@@ -56,13 +89,13 @@ const bucket = (b, v) => ({ v: b.v, value: v, label: b.unit === 'week' ? date(b.
 const figures = l => `<dl class="figs">${l.map(([t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 const change = (pts, unit) => { const d = pts[pts.length - 1].v - pts[0].v; return `<span${d > 0 ? ' class="up"' : ''}>${d ? (d > 0 ? '+' : '−') + val(Math.abs(d), unit) : 'Stable'}</span>`; };
 function vTrack(c) {
-  if (!L.ofClient(state, c.id).length) return '<p class="mute">Les graphiques se construisent au fil des séances. Raconte la première pour démarrer le suivi.</p>';
+  if (!L.ofClient(state, c.id).length) return '<section class="stack"><h2>Pas encore de suivi</h2><p class="mute">Les graphiques se construisent au fil des séances. Raconte la première pour démarrer.</p></section>';
   const o = S.overview(state, c.id, period), names = S.names(state, c.id).map(n => ({ n, ...S.exercise(state, c.id, n, 'top', o.from) })).filter(x => x.pts.length);
   const head = seg('Période', S.PERIODS, period);
   if (!o.count) return head + '<p class="mute">Aucune séance sur cette période.</p>';
   return `${head}
     ${figures([['Séances', String(o.count)], ...(o.volume ? [['Total soulevé', mass(o.volume)]] : []), ...(o.difficulty ? [['Difficulté', C.nb(Math.round(o.difficulty * 10) / 10) + '/10']] : [])])}
-    ${names.length ? `<section class="stack"><h2>Progression par exercice</h2><ul class="list">${names.map(({ n, unit, pts }) => `<li><a href="#/client/${esc(c.id)}/exo/${encodeURIComponent(n)}"><span><b>${esc(n)}</b><span class="mute">${pts.length > 1 ? 'Depuis le ' + short(pts[0].date) : 'Le ' + short(pts[0].date)}</span></span>${C.spark(pts)}<span class="gain"><b>${val(pts[pts.length - 1].v, unit)}</b>${pts.length > 1 ? change(pts, unit) : ''}</span></a></li>`).join('')}</ul></section>` : ''}
+    ${names.length ? `<section class="stack"><h2>Progression par exercice</h2><p class="mute">Touche un exercice pour voir sa courbe.</p><ul class="list">${names.map(({ n, unit, pts }) => `<li><a href="#/client/${esc(c.id)}/exo/${encodeURIComponent(n)}"><span class="main"><b>${esc(n)}</b><span class="mute">${pts.length > 1 ? 'Depuis le ' + short(pts[0].date) : 'Le ' + short(pts[0].date)}</span></span>${C.spark(pts)}<span class="gain"><b>${val(pts[pts.length - 1].v, unit)}</b>${pts.length > 1 ? change(pts, unit) : ''}</span></a></li>`).join('')}</ul></section>` : ''}
     ${o.load.length ? C.bars(o.load.map(b => o.grouped ? bucket(b, mass(b.v)) : { v: b.v, value: mass(b.v), label: date(b.date, { day: 'numeric', month: 'numeric' }), full: full(b.date) }), { title: `Total soulevé par ${!o.grouped ? 'séance' : o.load[0].unit === 'week' ? 'semaine' : 'mois'}` }) : ''}
     ${C.bars(o.frequency.map(b => bucket(b, b.v + (b.v > 1 ? ' séances' : ' séance'))), { title: `Séances par ${o.frequency[0].unit === 'week' ? 'semaine' : 'mois'}`, ticks: o.frequency.every(b => b.v <= 4) ? [0, 1, 2, 3, 4] : null })}
     ${o.muscles.length ? C.rank(o.muscles, { title: 'Muscles travaillés', text: v => v + (v > 1 ? ' séries' : ' série') }) : ''}
@@ -73,7 +106,7 @@ function vExo(c, name) {
   const all = S.exercise(state, c.id, name), loaded = S.exercise(state, c.id, name, 'vol').pts.length > 0, kind = loaded ? measure : 'top';
   const x = S.exercise(state, c.id, name, kind, S.buckets(period)[0].from), best = all.pts.reduce((a, b) => b.v > a.v ? b : a), what = all.unit === 'kg' ? 'Charge max' : all.unit === 's' ? 'Meilleure durée' : 'Meilleure série';
   const z = all.pts[all.pts.length - 1];
-  return page(name, c.name, ['#/client/' + c.id, 'Suivi'], `
+  return page(name, c.name, ['#/client/' + c.id, first(c)], `
     <div class="stack">${seg('Période', S.PERIODS, period)}${loaded && all.unit === 'kg' ? seg('Mesure', [['top', 'Charge max'], ['vol', 'Total soulevé']], kind) : ''}</div>
     ${figures([['Dernière fois', val(z.v, all.unit)], ['Record', val(best.v, all.unit)], ['Fois pratiqué', String(all.pts.length)]])}
     ${x.pts.length ? C.line(x.pts.map(p => ({ ...p, value: val(p.v, x.unit), label: short(p.date), full: full(p.date) })), { title: kind === 'vol' ? 'Total soulevé par séance' : what + ' par séance' }) : '<p class="mute">Aucune séance avec cet exercice sur cette période.</p>'}
@@ -83,16 +116,16 @@ function vExo(c, name) {
 function vClient(c, tab) {
   const all = L.ofClient(state, c.id).reverse(), T = [['', 'Suivi'], ['seances', 'Séances'], ['fiche', 'Fiche']]; if (!T.some(t => t[0] === tab)) tab = '';
   const body = tab === 'seances' ? `
-    ${all.length ? `<ul class="list">${all.map(s => `<li><a href="#/seance/${esc(s.id)}"><span><b>${esc(cap(date(s.date)))}</b><span class="mute">${esc(s.exos.map(e => e.name).filter(Boolean).join(', ') || 'Sans exercice')}</span></span>${status(s)}</a></li>`).join('')}</ul>` : '<p class="mute">Pas encore de séance.</p>'}
+    ${all.length ? `<section><ul class="list">${all.map(s => `<li><a href="#/seance/${esc(s.id)}"><span class="main"><b>${esc(cap(date(s.date)))}</b><span class="mute clip">${esc(s.exos.map(e => e.name).filter(Boolean).join(', ') || 'Sans exercice')}</span></span>${status(s)}</a></li>`).join('')}</ul></section>` : '<section><p class="mute">Pas encore de séance.</p></section>'}
     <div class="stack"><button class="wide" data-a="new">Saisir une séance à la main</button>${all.length ? '<button class="wide" data-a="again">Reprendre la dernière séance</button>' : ''}</div>`
     : tab === 'fiche' ? `<section class="stack">
       ${field('f-name', 'Nom', c.name, 'data-c="name"')}${field('f-phone', 'Téléphone', c.phone, 'data-c="phone" type="tel" placeholder="06 12 34 56 78"')}${field('f-goal', 'Objectif', c.goal, 'data-c="goal" placeholder="Ex. : prise de masse"')}
       <div><label for="f-info">À savoir</label><textarea id="f-info" data-c="info" rows="3" placeholder="Matériel, gênes, habitudes">${esc(c.info)}</textarea></div>
       </section>
       <section class="stack"><h2>Coaching terminé ?</h2><p class="mute">Tu peux supprimer ${esc(first(c))} et toutes ses séances de ce téléphone.</p><a class="btn wide danger" href="#/client/${esc(c.id)}/fin">Supprimer ce client</a></section>`
-    : `${all[0] && all[0].notes ? `<details class="note"><summary>Notes du ${short(all[0].date)}</summary><p class="pre">${esc(all[0].notes)}</p></details>` : ''}${vTrack(c)}`;
-  return page(c.name, c.goal, ['#/', 'Accueil'], `<button class="pri wide" data-a="talk" data-h="#/dicter/${esc(c.id)}">${MIC}Raconter une séance</button><a class="btn wide" href="#/ecrire/${esc(c.id)}">Écrire ou coller un texte</a>${body}`, '',
-    `<nav class="tabs">${T.map(([k, t]) => `<a href="#/client/${esc(c.id)}${k && '/' + k}"${k === tab ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`);
+    : `${all[0] && all[0].notes ? `<details class="card" open><summary>À retenir de la séance du ${short(all[0].date)}</summary><p class="pre">${esc(all[0].notes)}</p></details>` : ''}${vTrack(c)}`;
+  return page(c.name, c.goal, ['#/clients', 'Clients'], `<div class="two"><button class="pri" data-a="talk" data-h="#/dicter/${esc(c.id)}">${MIC}Raconter</button><a class="btn" href="#/ecrire/${esc(c.id)}">${PEN}Écrire</a></div>${body}`, '',
+    `<nav class="seg tabs" aria-label="Fiche client">${T.map(([k, t]) => `<a href="#/client/${esc(c.id)}${k && '/' + k}"${k === tab ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`);
 }
 function vEnd(c) {
   const n = L.ofClient(state, c.id), k = n.filter(s => s.report).length, many = (x, w) => `${x} ${w}${x > 1 ? 's' : ''}`;
@@ -107,7 +140,7 @@ function exoHtml(s, e, i) {
   const last = e.name && L.lastPerf(state, s, e.name);
   return `<section class="exo" data-i="${i}"><input class="name" data-e="name" list="exos" aria-label="Exercice" placeholder="Nom de l'exercice" autocomplete="off" value="${esc(e.name)}">
     <p class="mute last">${last ? `Le ${short(last.date)} : ${esc(L.setsText(last.sets))}` : ''}</p>
-    <p class="mute load">${L.isBar(e.name) ? plates(L.top(e.sets)) : ''}</p>
+    <div class="load">${L.isBar(e.name) ? barbell(L.top(e.sets)) : ''}</div>
     <div class="sets"><div class="set top"><span></span><span>Charge (kg)</span><span class="unit">${e.sets.some(t => t.u === 's') ? 'Durée (s)' : 'Répétitions'}</span><span></span></div>
     ${e.sets.map(setHtml).join('')}</div>
     <div class="row"><button data-a="addset">Ajouter une série</button><button class="plain del" data-a="delexo">Retirer l'exercice</button></div>
@@ -117,37 +150,48 @@ function vEdit(s) {
   const c = client(s.clientId);
   return page('Modifier la séance', c.name, ['#/seance/' + s.id, 'Séance'], `
     ${s.id === justMade && !s.exos.length ? '<div class="note"><h3>Je n\'ai reconnu aucun exercice</h3><p>Corrige le texte plus bas, dans « Ton texte », puis relance le rangement. Exemple : « squat, 4 séries de 8 à 60 kg ».</p></div>' : ''}
-    <div class="two">${field('s-date', 'Date', s.date, 'type="date" data-k="date"')}${field('s-min', 'Durée (min)', s.min, 'inputmode="numeric" data-k="min"')}</div>
+    <div class="two card">${field('s-date', 'Date', s.date, 'type="date" data-k="date"')}${field('s-min', 'Durée (min)', s.min, 'inputmode="numeric" data-k="min"')}</div>
     <div class="stack">${s.exos.map((e, i) => exoHtml(s, e, i)).join('')}<button class="wide" data-a="addexo">Ajouter un exercice</button></div>
     <datalist id="exos">${[...new Set([...L.EXOS.map(e => e[0]), ...state.sessions.flatMap(x => x.exos.map(e => e.name))])].filter(Boolean).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
-    <div><label for="s-notes">Notes pour toi</label><textarea id="s-notes" data-k="notes" rows="${s.notes ? 8 : 3}">${esc(s.notes)}</textarea><p class="mute">Le client ne les voit pas.</p></div>
-    ${s.raw ? `<details class="stack"${s.id === justMade && !s.exos.length ? ' open' : ''}><summary>Ton texte</summary><textarea id="s-raw" data-k="raw" rows="6" aria-label="Ton texte">${esc(s.raw)}</textarea><button data-a="redo">Ranger de nouveau ce texte</button><p class="mute">Remplace les exercices et les notes de cette séance.</p></details>` : ''}
+    <div class="card"><label for="s-notes">Notes pour toi</label><textarea id="s-notes" data-k="notes" rows="${s.notes ? 8 : 3}">${esc(s.notes)}</textarea><p class="mute">Le client ne les voit pas.</p></div>
+    ${s.raw ? `<details class="card"${s.id === justMade && !s.exos.length ? ' open' : ''}><summary>Ton texte</summary><textarea id="s-raw" data-k="raw" rows="6" aria-label="Ton texte">${esc(s.raw)}</textarea><button data-a="redo">Ranger de nouveau ce texte</button><p class="mute">Remplace les exercices et les notes de cette séance.</p></details>` : ''}
     <a class="btn pri wide" href="#/seance/${esc(s.id)}">Terminé</a>
     <button class="del" data-a="delsession">Supprimer cette séance</button>`);
 }
+const nSets = s => s.exos.reduce((n, e) => n + e.sets.filter(t => L.num(t.reps) || L.num(t.kg)).length, 0);
+const record = (s, e) => { const x = S.exercise(state, s.clientId, e.name), now = x.unit === 'kg' ? L.top(e.sets) : Math.max(0, ...e.sets.map(t => L.num(t.reps))), before = x.pts.filter(p => p.date < s.date); return before.length && now > Math.max(...before.map(p => p.v)); };
 function vSession(s) {
-  const c = client(s.clientId), f = s.fb, ex = s.exos.filter(e => e.name);
+  const c = client(s.clientId), f = s.fb, ex = s.exos.filter(e => e.name), kgs = ex.reduce((v, e) => v + S.volume(e.sets), 0), tbl = R.table(state, s);
+  const step = (ok, t, sub, act) => `<li${ok ? ' class="ok"' : ''}><span class="tick" aria-hidden="true"></span><span class="main"><b>${t}</b><span class="mute">${sub}</span></span>${act}</li>`;
   return page(cap(date(s.date)), `${c.name}${L.num(s.min) ? `, ${L.num(s.min)} min` : ''}`, ['#/client/' + c.id + '/seances', first(c)], `
-    ${s.id === justMade ? `<div class="note stack"><p><b>${madeMany > 1 ? madeMany + ' séances enregistrées.' : 'Séance enregistrée.'}</b> ${madeMany > 1 ? 'Voici la plus récente. ' : ''}Vérifie les chiffres, puis crée le compte rendu.</p>${twin(s, c.id) ? '<p>Attention, la même séance existe déjà à cette date. Si c\'est un doublon, touche « Modifier », puis « Supprimer cette séance ».</p>' : ''}${ex.length && !s.report ? '<button class="pri wide" data-a="report">Créer le compte rendu</button>' : ''}</div>` : ''}
-    <section class="stack"><div class="head"><h2>Exercices</h2><a class="btn" href="#/seance/${esc(s.id)}/modifier">Modifier</a></div>
-    ${ex.length ? `<table>${ex.map(e => { const last = L.lastPerf(state, s, e.name); return `<tr><td><b>${esc(e.name)}</b>${e.note ? `<br><span class="mute">${esc(e.note)}</span>` : ''}${last ? `<br><span class="mute">Le ${short(last.date)} : ${esc(L.setsText(last.sets))}</span>` : ''}</td><td>${esc(L.setsText(e.sets) || (L.top(e.sets) ? L.kg(L.top(e.sets)) + ' kg' : 'Fait'))}</td></tr>`; }).join('')}</table>` : '<p class="mute">Aucun exercice noté.</p>'}</section>
+    ${s.id === justMade ? `<div class="note stack"><p><b>${madeMany > 1 ? madeMany + ' séances enregistrées.' : 'Séance enregistrée.'}</b> ${madeMany > 1 ? 'Voici la plus récente. ' : ''}Vérifie les chiffres, puis crée le compte rendu.</p>${twin(s, c.id) ? '<p>Attention, la même séance existe déjà à cette date. Si c\'est un doublon, touche « Modifier », puis « Supprimer cette séance ».</p>' : ''}</div>` : ''}
+    ${ex.length ? `<section class="stack"><h2>Les étapes</h2><ol class="steps">
+      ${step(true, 'Séance rangée', 'Un chiffre est faux ? Corrige-le.', `<a class="btn" href="#/seance/${esc(s.id)}/modifier">Modifier</a>`)}
+      ${step(!!s.report, 'Compte rendu', s.report ? 'Créé, tu peux le modifier et le partager.' : 'Progression, graphiques et proposition.', s.report ? '<button data-a="report">Ouvrir</button>' : '')}
+      ${step(!!s.sentAt, `Récap pour ${esc(first(c))}`, s.sentAt ? `Envoyé le ${new Date(s.sentAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}.` : 'Un message court, facultatif.', '<button data-a="jump" data-v="envoi">Voir</button>')}
+      ${s.sentAt || f ? step(!!f, 'Réponse du client', f ? `Difficulté ${esc(f.difficulty)}/10.` : 'Colle son message quand il arrive.', f ? '' : '<a class="btn" href="#/reponse">Coller</a>') : ''}</ol>
+      ${s.report ? '' : `<button class="pri wide" data-a="report">${DOC}Créer le compte rendu</button>`}</section>` : ''}
+    ${ex.length ? figures([['Exercices', String(ex.length)], ['Séries', String(nSets(s))], ...(kgs ? [['Total soulevé', mass(kgs)]] : [])]) : ''}
+    <section class="stack"><div class="head"><h2>Exercices</h2>${ex.length ? '' : `<a class="btn" href="#/seance/${esc(s.id)}/modifier">Modifier</a>`}</div>
+    ${ex.length ? `<p class="mute">Touche un exercice pour le détail.</p><div class="exos">${ex.map(e => { const last = L.lastPerf(state, s, e.name), t = tbl.find(x => x.name === e.name), top = L.top(e.sets), up = t && t.evo[0] === '+'; return `<details><summary><span class="main"><b>${esc(e.name)}</b><span class="mute">${esc(L.setsText(e.sets) || (top ? L.kg(top) + ' kg' : 'Fait'))}</span></span>${record(s, e) ? '<span class="tag up">Record</span>' : ''}${last && t ? `<span class="tag${up ? ' up' : ''}">${esc(t.evo)}</span>` : ''}</summary>
+      ${last ? `<p>Le ${short(last.date)} : ${esc(L.setsText(last.sets))}</p>` : '<p>Première fois sur cet exercice.</p>'}${e.note ? `<p>${esc(e.note)}</p>` : ''}${L.isBar(e.name) ? barbell(top) : ''}
+      ${t ? `<a class="btn wide" href="#/client/${esc(c.id)}/exo/${encodeURIComponent(e.name)}">Voir la progression</a>` : ''}</details>`; }).join('')}</div>` : '<p class="mute">Aucun exercice noté.</p>'}</section>
     ${s.notes ? `<section class="stack"><h2>Notes pour toi</h2><p class="pre">${esc(s.notes)}</p></section>` : ''}
     ${f ? `<section class="stack"><h2>Retour du client</h2><p>Difficulté ${esc(f.difficulty)}/10. Ressenti : ${esc(String(f.feeling).toLowerCase())}. Courbatures : ${esc(String(f.level).toLowerCase())}${(f.zones || []).length ? ` (${esc(f.zones.join(', ').toLowerCase())})` : ''}.</p>${f.note ? `<p>« ${esc(f.note)} »</p>` : ''}</section>` : ''}
-    ${ex.length && (s.id !== justMade || s.report) ? `<section class="stack"><h2>Compte rendu complet</h2><p class="mute">La séance, l'évolution par rapport aux précédentes, les graphiques et une proposition pour la suite. Tu peux tout modifier.</p><button class="pri wide" data-a="report">${s.report ? 'Ouvrir le compte rendu' : 'Créer le compte rendu'}</button></section>` : ''}
-    <section class="stack"><h2>Envoyer un récap à ${esc(first(c))}</h2>
+    <section class="stack" id="envoi"><h2>Envoyer un récap à ${esc(first(c))}</h2>
       <div><label for="s-comment">Ton commentaire</label><textarea id="s-comment" data-k="comment" rows="3" placeholder="Ex. : belle profondeur au squat">${esc(s.comment)}</textarea></div>
       <button class="wide" data-a="send" data-by="wa">Envoyer par WhatsApp</button>
       <div class="two"><button data-a="send" data-by="sms">SMS</button><button data-a="send" data-by="copy">Copier</button></div>
       ${c.phone ? '' : '<p class="mute">Ajoute son numéro dans sa fiche pour ouvrir directement la conversation.</p>'}
       <details><summary>Voir le message</summary><p class="note pre" id="msg"></p></details>
-      ${s.sentAt && !f ? '<a class="btn wide" href="#/reponse">Enregistrer sa réponse</a>' : ''}</section>`);
+      </section>`);
 }
 /* ---------- compte rendu complet ---------- */
 const plan = s => Array.isArray(s.report.plan) ? s.report.plan : (s.report.plan = []);
 const drawn = s => R.charts(state, s).map(g => g.kind === 'bars'
   ? C.bars(g.pts.map(p => ({ v: p.v, value: mass(p.v), label: date(p.date, { day: 'numeric', month: 'numeric' }), full: full(p.date) })), { title: g.title })
   : C.line(g.pts.map(p => ({ ...p, value: val(p.v, g.unit), label: short(p.date), full: full(p.date) })), { title: g.title })).join('');
-const area = (k, label, v) => `<div><label for="r-${k}">${label}</label><textarea id="r-${k}" class="grow" data-r="${k}" rows="2">${esc(v)}</textarea></div>`;
+const area = (k, label, v, on = true) => `<div${on ? ' class="card"' : ''}><label for="r-${k}">${label}</label><textarea id="r-${k}" class="grow" data-r="${k}" rows="2">${esc(v)}</textarea></div>`;
 function vReport(s) {
   const c = client(s.clientId), r = s.report, rows = R.table(state, s);
   return page('Compte rendu', `${c.name}, ${date(s.date)}`, ['#/seance/' + s.id, 'Séance'], `
@@ -155,7 +199,7 @@ function vReport(s) {
     ${r.sig !== R.sig(s) ? '<div class="note"><p>La séance a changé depuis la création de ce compte rendu. Les textes et la proposition datent d\'avant.</p></div>' : ''}
     ${area('intro', 'Résumé', r.intro)}
     <section class="stack"><h2>Exercices réalisés</h2><table>${rows.map(x => `<tr><td><b>${esc(x.name)}</b>${x.last ? `<br><span class="mute">Avant : ${esc(x.last)}</span>` : ''}</td><td>${esc(x.now)}<br><span class="mute">${esc(x.evo)}</span></td></tr>`).join('')}</table></section>
-    <section class="stack"><h2>Progression</h2>${area('progress', 'Par rapport aux séances d\'avant', r.progress)}</section>${drawn(s)}
+    <section class="stack"><h2>Progression</h2>${area('progress', 'Par rapport aux séances d\'avant', r.progress, false)}</section>${drawn(s)}
     ${area('watch', 'Points à surveiller', r.watch)}${area('remarks', 'Remarques', r.remarks)}
     <section class="stack"><h2>Proposition pour la prochaine séance</h2><p class="mute">Calculée à partir des séances notées. À vérifier par toi.</p>
       ${plan(s).map((p, i) => `<div class="exo" data-p="${i}"><input class="name" data-q="name" aria-label="Exercice" placeholder="Exercice" value="${esc(p.name)}"><input data-q="todo" aria-label="À faire" placeholder="Ex. : 4 × 8 à 60 kg" value="${esc(p.todo)}"><textarea class="grow" data-q="why" rows="1" aria-label="Pourquoi" placeholder="Pourquoi">${esc(p.why)}</textarea><button class="del" data-a="delplan">Retirer</button></div>`).join('')}
@@ -174,9 +218,10 @@ function wordFile(s) {
   return new File([b], `compte-rendu-${L.norm(c.name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client'}-${s.date}.docx`, { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
 }
 // Agrandit les zones de texte à la taille de leur contenu.
-const grow = t => { t.rows = 1; t.rows = Math.min(30, Math.max(1, Math.ceil((t.scrollHeight - 20) / parseFloat(getComputedStyle(t).lineHeight)))); };
+const grow = t => { t.rows = 1; t.rows = Math.min(30, Math.max(1, Math.round((t.scrollHeight - 20) / parseFloat(getComputedStyle(t).lineHeight)))); };
 function vSettings() {
-  return page('Réglages', '', ['#/', 'Accueil'], `
+  return page('Réglages', '', null, `
+    <section><ul class="list"><li><a href="#/aide"><span class="main"><b>Comment ça marche</b><span class="mute">Les étapes et des exemples de phrases</span></span></a></li></ul></section>
     <section class="stack"><h2>Tes coordonnées</h2>${field('k-name', 'Ton prénom', state.coach.name, 'data-coach="name"')}${field('k-phone', 'Ton numéro WhatsApp', state.coach.phone, 'data-coach="phone" type="tel" placeholder="06 12 34 56 78"')}<p class="mute">Ton prénom et ton numéro sont inclus dans le lien envoyé aux clients, pour que leur réponse t'arrive directement.</p></section>
     <section class="stack"><h2>Sauvegarde</h2><p>Tes clients et tes séances sont enregistrés sur ce téléphone uniquement. Quand tu dictes, ta voix peut être envoyée à Apple pour être transcrite. ${state.backupAt ? 'Dernière sauvegarde le ' + new Date(state.backupAt).toLocaleDateString('fr-FR') + '.' : 'Aucune sauvegarde pour le moment.'}</p>
       <button class="pri wide" data-a="backup">Sauvegarder</button>
@@ -187,15 +232,15 @@ let justMade = '', madeMany = 1, rec = null, pending = null;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition, installed = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 function vTalk(c) {
   return page('', '', c ? ['#/client/' + c.id, c.name] : ['#/', 'Accueil'], `
-    <div><label for="talk">Ce que j'entends</label><textarea id="talk" rows="8" placeholder="Ex. : séance avec Camille, squat 4 séries de 8 à 60 kg, la dernière à 65. Développé couché 3 fois 10 à 40 kg. Un peu mal au genou. La prochaine fois on monte à 70.">${esc(state.draft)}</textarea></div>
+    <section class="stack"><div><label for="talk">Ce que j'entends</label><textarea id="talk" rows="5" placeholder="Ex. : séance avec Camille, squat 4 séries de 8 à 60 kg, la dernière à 65. Développé couché 3 fois 10 à 40 kg. Un peu mal au genou. La prochaine fois on monte à 70.">${esc(state.draft)}</textarea></div>
     <p id="tip" class="note" hidden></p>
     <button class="pri wide" data-a="sort">Ranger la séance</button>
-    ${state.draft ? '<button class="plain" data-a="clear">Effacer et recommencer</button>' : ''}`, '',
+    ${state.draft ? '<button class="plain" data-a="clear">Effacer et recommencer</button>' : ''}</section>`, '',
     `<div class="hero"><button class="mic" id="mic" data-a="mic" aria-label="Démarrer ou arrêter la dictée">${MIC}</button><h1>${c ? `Séance de ${esc(first(c))}` : 'Raconter une séance'}</h1><p id="state" role="status">Touche le micro et parle. Touche-le encore quand tu as fini.</p></div>`);
 }
 function vWrite(c) {
   return page(c ? `Séance de ${first(c)}` : 'Écrire une séance', 'Écris ou colle ton texte, l\'appli range tout. Tu peux coller plusieurs séances à la fois.', c ? ['#/client/' + c.id, c.name] : ['#/', 'Accueil'], `
-    <div class="stack"><textarea id="talk" rows="10" aria-label="Texte de la séance" placeholder="Séance avec Camille le 3 décembre, une heure.&#10;Squat 4 séries de 8 à 60 kg.&#10;Développé couché 3x10 à 40 kg.&#10;Un peu mal au genou.&#10;La prochaine fois on monte à 65 au squat.">${esc(state.draft)}</textarea>
+    <div class="stack card"><textarea id="talk" rows="10" aria-label="Texte de la séance" placeholder="Séance avec Camille le 3 décembre, une heure.&#10;Squat 4 séries de 8 à 60 kg.&#10;Développé couché 3x10 à 40 kg.&#10;Un peu mal au genou.&#10;La prochaine fois on monte à 65 au squat.">${esc(state.draft)}</textarea>
     <button class="pri wide" data-a="sort">Ranger la séance</button>
     <div class="two"><button data-a="paste">Coller</button><button data-a="clear">Effacer</button></div></div>`);
 }
@@ -227,8 +272,8 @@ const allText = n => n ? `Enregistrer ${n > 1 ? 'les ' + n + ' séances' : 'la s
 function vWho() {
   const guess = pending.r.newName;
   return page('C\'était avec qui ?', 'Je range la séance dans sa fiche.', [pending.from, 'Texte'], `
-    ${state.clients.length ? `<ul class="list">${[...state.clients].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map(c => `<li><button class="pickc" data-a="who" data-id="${esc(c.id)}">${esc(c.name)}</button></li>`).join('')}</ul>` : ''}
-    <form class="stack" data-f="who">${field('cname', 'Nouveau client', guess, 'placeholder="Prénom et nom" autocomplete="off" required')}<button class="pri wide">Créer sa fiche et ranger</button></form>`);
+    ${state.clients.length ? `<section><ul class="list">${byName().map(c => `<li><button class="pickc" data-a="who" data-id="${esc(c.id)}">${face(c)}<b class="main">${esc(c.name)}</b></button></li>`).join('')}</ul></section>` : ''}
+    <form class="stack card" data-f="who">${field('cname', 'Nouveau client', guess, 'placeholder="Prénom et nom" autocomplete="off" required')}<button class="pri wide">Créer sa fiche et ranger</button></form>`);
 }
 const talkClient = (h = location.hash) => { const [, k, id] = h.split('/'); return (k === 'dicter' || k === 'ecrire') && id ? client(id) : null; };
 const known = () => [...new Set(state.sessions.flatMap(s => s.exos.map(e => e.name)).filter(Boolean))];
@@ -289,12 +334,12 @@ let fb = { difficulty: 0, feeling: '', level: '', zones: [], note: '' };
 function vFeedback(d) {
   const b = (g, v, on) => `<button data-a="fb" data-g="${g}" data-v="${esc(v)}" aria-pressed="${on}">${esc(v)}</button>`;
   return page(`Ta séance${d.date ? ' du ' + date(d.date, { day: 'numeric', month: 'long' }) : ''}`, d.coach ? 'Avec ' + d.coach : '', null, `
-    ${d.exos.length ? `<table>${d.exos.map(e => `<tr><td><b>${esc(e[0])}</b>${e[2] ? `<br><span class="mute">${esc(e[2])}</span>` : ''}</td><td>${esc(e[1])}</td></tr>`).join('')}</table>` : ''}
+    ${d.exos.length ? `<section class="stack"><h2>Ce que tu as fait</h2><table>${d.exos.map(e => `<tr><td><b>${esc(e[0])}</b>${e[2] ? `<br><span class="mute">${esc(e[2])}</span>` : ''}</td><td>${esc(e[1])}</td></tr>`).join('')}</table></section>` : ''}
     ${d.comment ? `<p class="note pre">${esc(d.comment)}</p>` : ''}
     <section class="stack"><h2>C'était dur ?</h2><div class="scale">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => b('difficulty', n, fb.difficulty === n)).join('')}</div><p class="mute">1 : très facile. 10 : impossible d'en faire plus.</p></section>
     <section class="stack"><h2>Comment tu te sens ?</h2><div class="chips">${L.FEEL.map(v => b('feeling', v, fb.feeling === v)).join('')}</div></section>
     <section class="stack"><h2>Des courbatures ?</h2><div class="chips">${L.LEVEL.map(v => b('level', v, fb.level === v)).join('')}</div>${fb.level && fb.level !== 'Aucune' ? `<p class="lab">Où ?</p><div class="chips">${L.ZONES.map(v => b('zones', v, fb.zones.includes(v))).join('')}</div>` : ''}</section>
-    <div><label for="fbnote">Autre chose à dire ?</label><textarea id="fbnote" rows="3" placeholder="Une douleur, une question">${esc(fb.note)}</textarea></div>
+    <div class="card"><label for="fbnote">Autre chose à dire ?</label><textarea id="fbnote" rows="3" placeholder="Une douleur, une question">${esc(fb.note)}</textarea></div>
     <div class="stack"><button class="pri wide" data-a="fbsend" data-by="wa">Envoyer par WhatsApp</button><button class="wide" data-a="fbsend" data-by="copy">Copier ma réponse</button></div>`);
 }
 
@@ -309,7 +354,8 @@ function render() {
   if (kind !== 'seance') justMade = '';
   let exo = ''; if (c && tab === 'exo') { try { exo = decodeURIComponent(arg || ''); } catch (e) { } }
   if (exo && !S.exercise(state, c.id, exo).pts.length) exo = '';
-  app.innerHTML = kind === 'nouveau' ? vNew() : kind === 'reponse' ? vReply() : kind === 'dicter' ? vTalk(client(id)) : kind === 'ecrire' ? vWrite(client(id)) : kind === 'plusieurs' && pending && pending.many ? vMany() : kind === 'qui' && pending && pending.r ? vWho() : c ? (exo ? vExo(c, exo) : tab === 'fin' ? vEnd(c) : vClient(c, tab)) : s && client(s.clientId) ? (tab === 'modifier' ? vEdit(s) : tab === 'bilan' && s.report ? vReport(s) : vSession(s)) : kind === 'reglages' ? vSettings() : vHome();
+  if (kind !== '' && kind !== undefined) dayOn = L.today();
+  app.innerHTML = (kind === 'clients' ? vClients() : kind === 'aide' ? vHelp() : kind === 'nouveau' ? vNew() : kind === 'reponse' ? vReply() : kind === 'dicter' ? vTalk(client(id)) : kind === 'ecrire' ? vWrite(client(id)) : kind === 'plusieurs' && pending && pending.many ? vMany() : kind === 'qui' && pending && pending.r ? vWho() : c ? (exo ? vExo(c, exo) : tab === 'fin' ? vEnd(c) : vClient(c, tab)) : s && client(s.clientId) ? (tab === 'modifier' ? vEdit(s) : tab === 'bilan' && s.report ? vReport(s) : vSession(s)) : kind === 'reglages' ? vSettings() : vHome()) + nav(kind);
   if (s) preview(s);
   document.querySelectorAll('.grow').forEach(grow);
 }
@@ -341,6 +387,9 @@ function keep(b) { const y = scrollY, { a, v } = b.dataset; render(); scrollTo(0
 let restoring = null;
 const acts = {
   backup, sort,
+  day(b) { const { v, k } = b.dataset; dayOn = v; const y = scrollY; document.getElementById('week').outerHTML = week(); scrollTo(0, y); const n = document.querySelector(k ? `#week [data-k=${k}]` : `#week .week [data-v="${v}"]`); if (n) n.focus({ preventScroll: true }); },
+  jump(b) { document.getElementById(b.dataset.v).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); },
+  example() { state.draft = 'Séance avec Camille Exemple, une heure. Squat 4 séries de 8 à 60 kilos, la dernière à 65. Développé couché 3 séries de 10 à 40 kilos. Gainage 3 fois 45 secondes. Un peu mal au genou. La prochaine fois on monte à 70 au squat.'; save(); go('#/ecrire'); toast('Exemple prêt : touche « Ranger la séance »'); },
   report() { const s = here(); if (!s.report) { s.report = R.build(state, s); save(); } go('#/seance/' + s.id + '/bilan'); },
   rebuild(b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Toucher encore : tes modifications seront perdues'; return; } const s = here(); s.report = R.build(state, s); save(); render(); scrollTo(0, 0); toast('Compte rendu refait'); },
   addplan() { const s = here(), y = scrollY; plan(s).push({ name: '', todo: '', why: '' }); save(); render(); scrollTo(0, y); const n = document.querySelectorAll('[data-q=name]'); n[n.length - 1].focus(); },
@@ -415,6 +464,7 @@ app.addEventListener('submit', e => {
 app.addEventListener('input', e => {
   const t = e.target, d = t.dataset, o = here();
   if (t.id === 'talk') { state.draft = t.value; save(); return; }
+  if (t.id === 'find') { const q = L.norm(t.value.trim()), l = [...document.querySelectorAll('[data-n]')]; l.forEach(x => { x.hidden = !x.dataset.n.includes(q); }); document.getElementById('none').hidden = l.some(x => !x.hidden); return; }
   if (d.w) {
     const box = t.closest('[data-m]'), m = pending.many.list[+box.dataset.m]; if (d.w === 'on') m.on = t.checked; else if (d.w === 'name') { m.name = t.value; m.cid = null; } else if (t.value) m.date = t.value;
     box.querySelector('.fate').textContent = fate(m); const n = pending.many.list.filter(x => x.on).length, b = document.getElementById('saveall'); b.disabled = !n; b.textContent = allText(n); return;
@@ -429,7 +479,7 @@ app.addEventListener('input', e => {
   else if (d.e || d.s) {
     const box = t.closest('.exo'), x = o.exos[+box.dataset.i];
     if (d.e) x[d.e] = t.value; else x.sets[+t.closest('.set').dataset.j][d.s] = t.value;
-    box.querySelector('.load').textContent = L.isBar(x.name) ? plates(L.top(x.sets)) : '';
+    box.querySelector('.load').innerHTML = L.isBar(x.name) ? barbell(L.top(x.sets)) : '';
     preview(o);
   } else return;
   save();
@@ -448,7 +498,7 @@ app.addEventListener('change', async e => {
       x.sets = last.sets.map(q => ({ ...q }));
       box.querySelectorAll('.set[data-j] input').forEach(n => { n.value = x.sets[0][n.dataset.s]; });
       box.querySelector('.sets').insertAdjacentHTML('beforeend', x.sets.slice(1).map((q, j) => setHtml(q, j + 1)).join(''));
-      box.querySelector('.load').textContent = L.isBar(x.name) ? plates(L.top(x.sets)) : '';
+      box.querySelector('.load').innerHTML = L.isBar(x.name) ? barbell(L.top(x.sets)) : '';
     }
     save(); preview(s);
   }
@@ -458,6 +508,7 @@ app.addEventListener('change', async e => {
     restoring = o; document.getElementById('restore').innerHTML = `<div class="note stack"><p>Cette sauvegarde contient ${o.clients.length} client(s) et ${o.sessions.length} séance(s). Elle remplacera tout ce qui est sur ce téléphone.</p><button data-a="restore">Remplacer mes données</button></div>`;
   }
 });
+document.addEventListener('touchstart', () => { }, { passive: true }); // iOS n'affiche l'état « enfoncé » qu'avec un écouteur
 addEventListener('hashchange', () => { if (shown === location.hash) return; render(); scrollTo(0, 0); });
 load(); render();
 if (base && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
