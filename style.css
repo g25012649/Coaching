@@ -23,6 +23,7 @@ textarea{resize:vertical;display:block}
 button,.btn{font:inherit;font-weight:600;color:var(--act);background:var(--soft);border:0;border-radius:10px;min-height:48px;padding:10px 16px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center}
 .pri{background:var(--fill);color:#fff}
 .wide{width:100%}.plain,.del{background:none;padding-inline:4px}.del{color:var(--red);justify-self:start}
+.danger{color:var(--red)}
 .pri svg{width:22px;height:22px}
 .row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}

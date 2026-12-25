@@ -88,10 +88,18 @@ function vClient(c, tab) {
     : tab === 'fiche' ? `<section class="stack">
       ${field('f-name', 'Nom', c.name, 'data-c="name"')}${field('f-phone', 'Téléphone', c.phone, 'data-c="phone" type="tel" placeholder="06 12 34 56 78"')}${field('f-goal', 'Objectif', c.goal, 'data-c="goal" placeholder="Ex. : prise de masse"')}
       <div><label for="f-info">À savoir</label><textarea id="f-info" data-c="info" rows="3" placeholder="Matériel, gênes, habitudes">${esc(c.info)}</textarea></div>
-      <button class="del" data-a="delclient">Supprimer ce client</button></section>`
+      </section>
+      <section class="stack"><h2>Coaching terminé ?</h2><p class="mute">Tu peux supprimer ${esc(first(c))} et toutes ses séances de ce téléphone.</p><a class="btn wide danger" href="#/client/${esc(c.id)}/fin">Supprimer ce client</a></section>`
     : `${all[0] && all[0].notes ? `<details class="note"><summary>Notes du ${short(all[0].date)}</summary><p class="pre">${esc(all[0].notes)}</p></details>` : ''}${vTrack(c)}`;
   return page(c.name, c.goal, ['#/', 'Accueil'], `<button class="pri wide" data-a="talk" data-h="#/dicter/${esc(c.id)}">${MIC}Raconter une séance</button>${body}`, '',
     `<nav class="tabs">${T.map(([k, t]) => `<a href="#/client/${esc(c.id)}${k && '/' + k}"${k === tab ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`);
+}
+function vEnd(c) {
+  const n = L.ofClient(state, c.id), k = n.filter(s => s.report).length, many = (x, w) => `${x} ${w}${x > 1 ? 's' : ''}`;
+  return page(`Supprimer ${c.name} ?`, '', ['#/client/' + c.id + '/fiche', 'Fiche'], `
+    <section class="stack"><p>Seront effacés de ce téléphone : sa fiche${n.length ? ' et ' + many(n.length, 'séance') + ' avec les graphiques' : ''}${k ? `, ainsi que ${k > 1 ? k + ' comptes rendus' : '1 compte rendu'}` : ''}.</p>
+    <p><b>C'est définitif.</b> Pour garder une trace, fais d'abord une sauvegarde de l'appli. Elle contient tous tes clients.</p></section>
+    <div class="stack"><button class="wide" data-a="backup">Faire une sauvegarde</button><button class="wide danger" data-a="delclient">Supprimer définitivement</button><a class="btn wide plain" href="#/client/${esc(c.id)}/fiche">Annuler</a></div>`);
 }
 const cap = t => t[0].toUpperCase() + t.slice(1);
 const setHtml = (t, j) => `<div class="set" data-j="${j}"><span>${j + 1}</span><input data-s="kg" inputmode="decimal" aria-label="Charge, série ${j + 1}" value="${esc(t.kg)}"><input data-s="reps" inputmode="numeric" aria-label="Répétitions, série ${j + 1}" value="${esc(t.reps)}"><button data-a="delset" aria-label="Retirer la série ${j + 1}">×</button></div>`;
@@ -263,7 +271,7 @@ function render() {
   if (kind !== 'seance') justMade = '';
   let exo = ''; if (c && tab === 'exo') { try { exo = decodeURIComponent(arg || ''); } catch (e) { } }
   if (exo && !S.exercise(state, c.id, exo).pts.length) exo = '';
-  app.innerHTML = kind === 'nouveau' ? vNew() : kind === 'reponse' ? vReply() : kind === 'dicter' ? vTalk(client(id)) : kind === 'qui' && pending ? vWho() : c ? (exo ? vExo(c, exo) : vClient(c, tab)) : s && client(s.clientId) ? (tab === 'modifier' ? vEdit(s) : tab === 'bilan' && s.report ? vReport(s) : vSession(s)) : kind === 'reglages' ? vSettings() : vHome();
+  app.innerHTML = kind === 'nouveau' ? vNew() : kind === 'reponse' ? vReply() : kind === 'dicter' ? vTalk(client(id)) : kind === 'qui' && pending ? vWho() : c ? (exo ? vExo(c, exo) : tab === 'fin' ? vEnd(c) : vClient(c, tab)) : s && client(s.clientId) ? (tab === 'modifier' ? vEdit(s) : tab === 'bilan' && s.report ? vReport(s) : vSession(s)) : kind === 'reglages' ? vSettings() : vHome();
   if (s) preview(s);
   document.querySelectorAll('.grow').forEach(grow);
 }
@@ -309,7 +317,7 @@ const acts = {
   redo(b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Toucher encore pour remplacer'; return; } const s = here(); put(s, analyse(s.raw)); justMade = s.id; save(); if (s.exos.length) go('#/seance/' + s.id); else { render(); scrollTo(0, 0); } },
   new: () => newSession(here()),
   again: () => newSession(here(), L.ofClient(state, here().id).pop()),
-  delclient(b) { if (!sure(b)) return; const c = here(); state.clients = state.clients.filter(x => x !== c); state.sessions = state.sessions.filter(s => s.clientId !== c.id); save(); go('#/'); },
+  delclient(b) { if (!sure(b)) return; const c = here(); state.clients = state.clients.filter(x => x !== c); state.sessions = state.sessions.filter(s => s.clientId !== c.id); save(); go('#/'); toast(c.name + ' : supprimé du téléphone'); },
   delsession(b) { if (!sure(b)) return; const s = here(); state.sessions = state.sessions.filter(x => x !== s); save(); go('#/client/' + s.clientId + '/seances'); },
   addexo() { const s = here(); s.exos.push({ name: '', note: '', sets: [{ kg: '', reps: '' }] }); save(); render(); const n = document.querySelectorAll('.exo .name'); n[n.length - 1].focus(); },
   delexo(b) { here().exos.splice(+b.closest('.exo').dataset.i, 1); save(); render(); },
