@@ -1,5 +1,5 @@
 // Réseau d'abord pour recevoir les mises à jour, copie locale quand la salle ne capte pas.
-const C = 'juju-9';
+const C = 'juju-10';
 const FILES = ['./', 'style.css', 'lib.js', 'parse.js', 'stats.js', 'charts.js', 'report.js', 'docx.js', 'app.js', 'manifest.webmanifest', 'haltere-180.png', 'haltere-192.png', 'fonts/barlow-latin-400-normal.woff2', 'fonts/barlow-latin-600-normal.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('juju-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
