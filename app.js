@@ -41,7 +41,7 @@ function vHome() {
     ${rows ? `<ul class="list">${rows}</ul>` : '<p class="mute">Raconte ta première séance : la fiche du client se crée toute seule.</p>'}</section>
     ${state.sessions.some(s => s.sentAt && !s.fb) ? '<a class="btn wide" href="#/reponse">Enregistrer la réponse d\'un client</a>' : ''}
     ${old() ? '<div class="note"><p>Tes séances ne sont que sur ce téléphone.</p><button class="plain" data-a="backup">Faire une sauvegarde</button></div>' : ''}`,
-    '<a href="#/reglages">Réglages</a>', `<div class="hero"><button class="mic" data-a="talk" data-h="#/dicter" aria-label="Raconter une séance">${MIC}</button><h1>Raconter une séance</h1><p>Client, exercices, séries et charges : parle normalement, l'appli range tout.</p></div>`);
+    '<a href="#/reglages">Réglages</a>', `<div class="hero"><button class="mic" data-a="talk" data-h="#/dicter" aria-label="Raconter une séance">${MIC}</button><h1>Raconter une séance</h1><p>Client, exercices, séries et charges : parle normalement, l'appli range tout.</p><a class="btn wide" href="#/ecrire">Écrire ou coller un texte</a></div>`);
 }
 const vNew = () => page('Nouveau client', '', ['#/', 'Accueil'], `<form class="stack" data-f="client">${field('cname', 'Prénom et nom', '', 'autocomplete="off" required')}<button class="pri wide">Ajouter le client</button></form>`);
 const vReply = () => page('Réponse d\'un client', 'Colle le message reçu en entier, avec le code à la fin.', ['#/', 'Accueil'], '<div class="stack"><textarea id="reply" rows="7" aria-label="Réponse du client"></textarea><button class="pri wide" data-a="reply">Enregistrer la réponse</button></div>');
@@ -91,7 +91,7 @@ function vClient(c, tab) {
       </section>
       <section class="stack"><h2>Coaching terminé ?</h2><p class="mute">Tu peux supprimer ${esc(first(c))} et toutes ses séances de ce téléphone.</p><a class="btn wide danger" href="#/client/${esc(c.id)}/fin">Supprimer ce client</a></section>`
     : `${all[0] && all[0].notes ? `<details class="note"><summary>Notes du ${short(all[0].date)}</summary><p class="pre">${esc(all[0].notes)}</p></details>` : ''}${vTrack(c)}`;
-  return page(c.name, c.goal, ['#/', 'Accueil'], `<button class="pri wide" data-a="talk" data-h="#/dicter/${esc(c.id)}">${MIC}Raconter une séance</button>${body}`, '',
+  return page(c.name, c.goal, ['#/', 'Accueil'], `<button class="pri wide" data-a="talk" data-h="#/dicter/${esc(c.id)}">${MIC}Raconter une séance</button><a class="btn wide" href="#/ecrire/${esc(c.id)}">Écrire ou coller un texte</a>${body}`, '',
     `<nav class="tabs">${T.map(([k, t]) => `<a href="#/client/${esc(c.id)}${k && '/' + k}"${k === tab ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`);
 }
 function vEnd(c) {
@@ -116,24 +116,24 @@ function exoHtml(s, e, i) {
 function vEdit(s) {
   const c = client(s.clientId);
   return page('Modifier la séance', c.name, ['#/seance/' + s.id, 'Séance'], `
-    ${s.id === justMade && !s.exos.length ? '<div class="note"><h3>Je n\'ai reconnu aucun exercice</h3><p>Corrige le texte plus bas, dans « Ce que tu as dit », puis relance le rangement. Exemple : « squat, 4 séries de 8 à 60 kg ».</p></div>' : ''}
+    ${s.id === justMade && !s.exos.length ? '<div class="note"><h3>Je n\'ai reconnu aucun exercice</h3><p>Corrige le texte plus bas, dans « Ton texte », puis relance le rangement. Exemple : « squat, 4 séries de 8 à 60 kg ».</p></div>' : ''}
     <div class="two">${field('s-date', 'Date', s.date, 'type="date" data-k="date"')}${field('s-min', 'Durée (min)', s.min, 'inputmode="numeric" data-k="min"')}</div>
     <div class="stack">${s.exos.map((e, i) => exoHtml(s, e, i)).join('')}<button class="wide" data-a="addexo">Ajouter un exercice</button></div>
     <datalist id="exos">${[...new Set([...L.EXOS.map(e => e[0]), ...state.sessions.flatMap(x => x.exos.map(e => e.name))])].filter(Boolean).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
     <div><label for="s-notes">Notes pour toi</label><textarea id="s-notes" data-k="notes" rows="${s.notes ? 8 : 3}">${esc(s.notes)}</textarea><p class="mute">Le client ne les voit pas.</p></div>
-    ${s.raw ? `<details class="stack"${s.id === justMade && !s.exos.length ? ' open' : ''}><summary>Ce que tu as dit</summary><textarea id="s-raw" data-k="raw" rows="6" aria-label="Ce que tu as dit">${esc(s.raw)}</textarea><button data-a="redo">Ranger de nouveau ce texte</button><p class="mute">Remplace les exercices et les notes de cette séance.</p></details>` : ''}
+    ${s.raw ? `<details class="stack"${s.id === justMade && !s.exos.length ? ' open' : ''}><summary>Ton texte</summary><textarea id="s-raw" data-k="raw" rows="6" aria-label="Ton texte">${esc(s.raw)}</textarea><button data-a="redo">Ranger de nouveau ce texte</button><p class="mute">Remplace les exercices et les notes de cette séance.</p></details>` : ''}
     <a class="btn pri wide" href="#/seance/${esc(s.id)}">Terminé</a>
     <button class="del" data-a="delsession">Supprimer cette séance</button>`);
 }
 function vSession(s) {
   const c = client(s.clientId), f = s.fb, ex = s.exos.filter(e => e.name);
   return page(cap(date(s.date)), `${c.name}${L.num(s.min) ? `, ${L.num(s.min)} min` : ''}`, ['#/client/' + c.id + '/seances', first(c)], `
-    ${s.id === justMade ? '<p class="note">Séance enregistrée. Vérifie les chiffres, et touche « Modifier » si besoin.</p>' : ''}
+    ${s.id === justMade ? `<div class="note stack"><p><b>${madeMany > 1 ? madeMany + ' séances enregistrées.' : 'Séance enregistrée.'}</b> ${madeMany > 1 ? 'Voici la plus récente. ' : ''}Vérifie les chiffres, puis crée le compte rendu.</p>${twin(s, c.id) ? '<p>Attention, la même séance existe déjà à cette date. Si c\'est un doublon, touche « Modifier », puis « Supprimer cette séance ».</p>' : ''}${ex.length && !s.report ? '<button class="pri wide" data-a="report">Créer le compte rendu</button>' : ''}</div>` : ''}
     <section class="stack"><div class="head"><h2>Exercices</h2><a class="btn" href="#/seance/${esc(s.id)}/modifier">Modifier</a></div>
     ${ex.length ? `<table>${ex.map(e => { const last = L.lastPerf(state, s, e.name); return `<tr><td><b>${esc(e.name)}</b>${e.note ? `<br><span class="mute">${esc(e.note)}</span>` : ''}${last ? `<br><span class="mute">Le ${short(last.date)} : ${esc(L.setsText(last.sets))}</span>` : ''}</td><td>${esc(L.setsText(e.sets) || (L.top(e.sets) ? L.kg(L.top(e.sets)) + ' kg' : 'Fait'))}</td></tr>`; }).join('')}</table>` : '<p class="mute">Aucun exercice noté.</p>'}</section>
     ${s.notes ? `<section class="stack"><h2>Notes pour toi</h2><p class="pre">${esc(s.notes)}</p></section>` : ''}
     ${f ? `<section class="stack"><h2>Retour du client</h2><p>Difficulté ${esc(f.difficulty)}/10. Ressenti : ${esc(String(f.feeling).toLowerCase())}. Courbatures : ${esc(String(f.level).toLowerCase())}${(f.zones || []).length ? ` (${esc(f.zones.join(', ').toLowerCase())})` : ''}.</p>${f.note ? `<p>« ${esc(f.note)} »</p>` : ''}</section>` : ''}
-    ${ex.length ? `<section class="stack"><h2>Compte rendu complet</h2><p class="mute">La séance, l'évolution par rapport aux précédentes, les graphiques et une proposition pour la suite. Tu peux tout modifier.</p><button class="pri wide" data-a="report">${s.report ? 'Ouvrir le compte rendu' : 'Créer le compte rendu'}</button></section>` : ''}
+    ${ex.length && (s.id !== justMade || s.report) ? `<section class="stack"><h2>Compte rendu complet</h2><p class="mute">La séance, l'évolution par rapport aux précédentes, les graphiques et une proposition pour la suite. Tu peux tout modifier.</p><button class="pri wide" data-a="report">${s.report ? 'Ouvrir le compte rendu' : 'Créer le compte rendu'}</button></section>` : ''}
     <section class="stack"><h2>Envoyer un récap à ${esc(first(c))}</h2>
       <div><label for="s-comment">Ton commentaire</label><textarea id="s-comment" data-k="comment" rows="3" placeholder="Ex. : belle profondeur au squat">${esc(s.comment)}</textarea></div>
       <button class="wide" data-a="send" data-by="wa">Envoyer par WhatsApp</button>
@@ -183,7 +183,7 @@ function vSettings() {
       <label class="btn wide" for="file">Restaurer une sauvegarde</label><input id="file" type="file" accept=".json,application/json" hidden><div id="restore"></div></section>`);
 }
 /* ---------- dictée ---------- */
-let justMade = '', rec = null, pending = null;
+let justMade = '', madeMany = 1, rec = null, pending = null;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition, installed = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 function vTalk(c) {
   return page('', '', c ? ['#/client/' + c.id, c.name] : ['#/', 'Accueil'], `
@@ -193,24 +193,62 @@ function vTalk(c) {
     ${state.draft ? '<button class="plain" data-a="clear">Effacer et recommencer</button>' : ''}`, '',
     `<div class="hero"><button class="mic" id="mic" data-a="mic" aria-label="Démarrer ou arrêter la dictée">${MIC}</button><h1>${c ? `Séance de ${esc(first(c))}` : 'Raconter une séance'}</h1><p id="state" role="status">Touche le micro et parle. Touche-le encore quand tu as fini.</p></div>`);
 }
+function vWrite(c) {
+  return page(c ? `Séance de ${first(c)}` : 'Écrire une séance', 'Écris ou colle ton texte, l\'appli range tout. Tu peux coller plusieurs séances à la fois.', c ? ['#/client/' + c.id, c.name] : ['#/', 'Accueil'], `
+    <div class="stack"><textarea id="talk" rows="10" aria-label="Texte de la séance" placeholder="Séance avec Camille le 3 décembre, une heure.&#10;Squat 4 séries de 8 à 60 kg.&#10;Développé couché 3x10 à 40 kg.&#10;Un peu mal au genou.&#10;La prochaine fois on monte à 65 au squat.">${esc(state.draft)}</textarea>
+    <button class="pri wide" data-a="sort">Ranger la séance</button>
+    <div class="two"><button data-a="paste">Coller</button><button data-a="clear">Effacer</button></div></div>`);
+}
+/* Plusieurs séances dans un même texte : rien n'est enregistré avant vérification. */
+const same = (a, b) => a.date === b.date && JSON.stringify(a.exos.map(e => [L.norm(e.name), L.setsText(e.sets)])) === JSON.stringify(b.exos.map(e => [L.norm(e.name), L.setsText(e.sets)]));
+const twin = (s, cid) => state.sessions.find(x => x !== s && x.clientId === cid && same(x, s));
+const owner = m => client(m.cid) || state.clients.find(c => L.norm(c.name) === L.norm(m.name.trim()));
+const fate = m => { const c = owner(m); return !m.name.trim() ? 'Écris le nom du client.' : !c ? 'Une fiche sera créée.' : twin({ ...m.r, date: m.date }, c.id) ? 'Cette séance est déjà enregistrée.' : 'Sera ajoutée à sa fiche.'; };
+function several(list, aside, c) {
+  let prev = c ? { cid: c.id, name: c.name } : { cid: null, name: '' };
+  return { aside, list: list.map(raw => {
+    const r = analyse(raw), k = client(r.client); prev = k ? { cid: k.id, name: k.name } : r.newName ? { cid: null, name: r.newName } : prev;
+    const m = { raw, r, date: r.date ? L.today(r.date) : L.today(), dated: !!r.date, ...prev }, o = owner(m); m.on = !(o && twin({ ...r, date: m.date }, o.id)); return m;
+  }) };
+}
+function vMany() {
+  const l = pending.many.list, n = l.filter(m => m.on).length;
+  return page(`J'ai trouvé ${l.length} séances`, 'Rien n\'est encore enregistré. Vérifie, puis valide.', ['#/ecrire', 'Texte'], `
+    ${l.map((m, i) => `<section class="exo" data-m="${i}"><label class="check"><input type="checkbox" data-w="on"${m.on ? ' checked' : ''}><b>Séance ${i + 1}</b></label>
+      <div class="two">${field('m-name' + i, 'Client', m.name, 'data-w="name" list="names" autocomplete="off"')}${field('m-date' + i, 'Date', m.date, 'type="date" data-w="date"')}</div>
+      <p class="mute"><span class="fate">${fate(m)}</span>${m.dated ? '' : ' Pas de date dans le texte : j\'ai mis aujourd\'hui.'}</p>
+      <table>${m.r.exos.map(e => `<tr><td>${esc(e.name)}</td><td>${esc(L.setsText(e.sets) || (L.top(e.sets) ? L.kg(L.top(e.sets)) + ' kg' : 'Fait'))}</td></tr>`).join('')}</table>
+      ${m.r.notes ? `<p class="mute pre">${esc(m.r.notes)}</p>` : ''}</section>`).join('')}
+    <datalist id="names">${byName().map(c => `<option value="${esc(c.name)}">`).join('')}</datalist>
+    ${pending.many.aside.length ? `<details><summary>Texte laissé de côté</summary><p class="note pre">${esc(pending.many.aside.join('\n\n'))}</p></details>` : ''}
+    <div class="stack"><button class="pri wide" id="saveall" data-a="saveall"${n ? '' : ' disabled'}>${allText(n)}</button><button class="wide plain" data-a="asone">Non, c'est une seule séance</button></div>`);
+}
+const allText = n => n ? `Enregistrer ${n > 1 ? 'les ' + n + ' séances' : 'la séance'}` : 'Aucune séance cochée';
 function vWho() {
   const guess = pending.r.newName;
-  return page('C\'était avec qui ?', 'Je range la séance dans sa fiche.', ['#/dicter', 'Texte'], `
+  return page('C\'était avec qui ?', 'Je range la séance dans sa fiche.', [pending.from, 'Texte'], `
     ${state.clients.length ? `<ul class="list">${[...state.clients].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map(c => `<li><button class="pickc" data-a="who" data-id="${esc(c.id)}">${esc(c.name)}</button></li>`).join('')}</ul>` : ''}
     <form class="stack" data-f="who">${field('cname', 'Nouveau client', guess, 'placeholder="Prénom et nom" autocomplete="off" required')}<button class="pri wide">Créer sa fiche et ranger</button></form>`);
 }
-const talkClient = () => { const [, k, id] = location.hash.split('/'); return k === 'dicter' && id ? client(id) : null; };
+const talkClient = (h = location.hash) => { const [, k, id] = h.split('/'); return (k === 'dicter' || k === 'ecrire') && id ? client(id) : null; };
 const known = () => [...new Set(state.sessions.flatMap(s => s.exos.map(e => e.name)).filter(Boolean))];
 const analyse = t => P.parse(t, { clients: state.clients, known: known(), isBar: L.isBar });
 function put(s, r) { s.exos = r.exos; s.notes = r.notes; if (r.date) s.date = L.today(r.date); if (r.min) s.min = String(r.min); }
+const blank = (c, raw) => ({ id: L.uid(), clientId: c.id, date: L.today(), created: Date.now(), min: '60', exos: [], notes: '', comment: '', raw, sentAt: 0, fb: null });
 function make(c) {
-  const s = { id: L.uid(), clientId: c.id, date: L.today(), created: Date.now(), min: '60', exos: [], notes: '', comment: '', raw: pending.raw, sentAt: 0, fb: null };
-  put(s, pending.r); state.sessions.push(s); state.draft = ''; pending = null; justMade = s.id; save(); go('#/seance/' + s.id + (s.exos.length ? '' : '/modifier'));
+  const s = blank(c, pending.raw); put(s, pending.r); state.sessions.push(s); state.draft = ''; pending = null; justMade = s.id; madeMany = 1; save(); go('#/seance/' + s.id + (s.exos.length ? '' : '/modifier'));
 }
 function sort() {
   const raw = state.draft.trim(); if (!raw) return toast('Raconte d\'abord la séance');
-  pending = { raw, r: analyse(raw) };
-  const c = talkClient() || client(pending.r.client); if (c) make(c); else go('#/qui');
+  const from = location.hash, here = talkClient(), cut = P.split(raw, { clients: state.clients });
+  if (cut.list.length > 1) { pending = { raw, from, many: several(cut.list, cut.aside, here) }; return go('#/plusieurs'); }
+  one(raw, from, here);
+}
+function one(raw, from, c) {
+  const r = analyse(raw), named = client(r.client); pending = { raw, r, from };
+  // Le texte nomme quelqu'un d'autre que la fiche ouverte : on demande au lieu de deviner.
+  if (c && ((named && named !== c) || (/ecrire/.test(from) && r.newName))) return go('#/qui');
+  if (c || named) make(c || named); else go('#/qui');
 }
 function micUi(on, t) { const m = document.getElementById('mic'), p = document.getElementById('state'); if (m) m.classList.toggle('on', on); if (p && t) p.textContent = t; }
 function useKeyboard(why) {
@@ -271,7 +309,7 @@ function render() {
   if (kind !== 'seance') justMade = '';
   let exo = ''; if (c && tab === 'exo') { try { exo = decodeURIComponent(arg || ''); } catch (e) { } }
   if (exo && !S.exercise(state, c.id, exo).pts.length) exo = '';
-  app.innerHTML = kind === 'nouveau' ? vNew() : kind === 'reponse' ? vReply() : kind === 'dicter' ? vTalk(client(id)) : kind === 'qui' && pending ? vWho() : c ? (exo ? vExo(c, exo) : tab === 'fin' ? vEnd(c) : vClient(c, tab)) : s && client(s.clientId) ? (tab === 'modifier' ? vEdit(s) : tab === 'bilan' && s.report ? vReport(s) : vSession(s)) : kind === 'reglages' ? vSettings() : vHome();
+  app.innerHTML = kind === 'nouveau' ? vNew() : kind === 'reponse' ? vReply() : kind === 'dicter' ? vTalk(client(id)) : kind === 'ecrire' ? vWrite(client(id)) : kind === 'plusieurs' && pending && pending.many ? vMany() : kind === 'qui' && pending && pending.r ? vWho() : c ? (exo ? vExo(c, exo) : tab === 'fin' ? vEnd(c) : vClient(c, tab)) : s && client(s.clientId) ? (tab === 'modifier' ? vEdit(s) : tab === 'bilan' && s.report ? vReport(s) : vSession(s)) : kind === 'reglages' ? vSettings() : vHome();
   if (s) preview(s);
   document.querySelectorAll('.grow').forEach(grow);
 }
@@ -313,6 +351,23 @@ const acts = {
   talk(b) { location.hash = b.dataset.h; render(); startRec(); },
   mic() { if (rec) { stopRec(); micUi(false, 'Touche le micro pour continuer.'); if (state.draft.trim()) sort(); } else startRec(); },
   clear() { state.draft = ''; save(); render(); },
+  async paste() {
+    let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) { }
+    const a = document.getElementById('talk'); if (!a) return;
+    if (!t.trim()) { a.focus(); return toast('Appuie longuement dans la zone, puis « Coller »'); }
+    state.draft = state.draft.trim() ? state.draft.trim() + '\n\n' + t : t; a.value = state.draft; save();
+  },
+  asone() { one(pending.raw, pending.from, talkClient(pending.from)); },
+  saveall() {
+    const l = pending.many.list.filter(m => m.on), made = []; if (l.some(m => !m.name.trim())) return toast('Il manque le nom d\'un client');
+    for (const m of l) {
+      let c = owner(m); if (!c) { c = { id: L.uid(), name: m.name.trim(), phone: '', goal: '', info: '' }; state.clients.push(c); }
+      const s = blank(c, m.raw); put(s, m.r); s.date = m.date; state.sessions.push(s); made.push(s);
+    }
+    state.draft = ''; pending = null; save(); toast(made.length > 1 ? made.length + ' séances enregistrées' : 'Séance enregistrée');
+    const z = made.reduce((a, b) => b.date >= a.date ? b : a);
+    if (new Set(made.map(s => s.clientId)).size > 1) go('#/'); else { justMade = z.id; madeMany = made.length; go('#/seance/' + z.id); }
+  },
   who(b) { make(client(b.dataset.id)); },
   redo(b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Toucher encore pour remplacer'; return; } const s = here(); put(s, analyse(s.raw)); justMade = s.id; save(); if (s.exos.length) go('#/seance/' + s.id); else { render(); scrollTo(0, 0); } },
   new: () => newSession(here()),
@@ -360,6 +415,10 @@ app.addEventListener('submit', e => {
 app.addEventListener('input', e => {
   const t = e.target, d = t.dataset, o = here();
   if (t.id === 'talk') { state.draft = t.value; save(); return; }
+  if (d.w) {
+    const box = t.closest('[data-m]'), m = pending.many.list[+box.dataset.m]; if (d.w === 'on') m.on = t.checked; else if (d.w === 'name') { m.name = t.value; m.cid = null; } else if (t.value) m.date = t.value;
+    box.querySelector('.fate').textContent = fate(m); const n = pending.many.list.filter(x => x.on).length, b = document.getElementById('saveall'); b.disabled = !n; b.textContent = allText(n); return;
+  }
   if (t.id === 'fbnote') { fb.note = t.value; return; }
   if (t.classList.contains('grow')) grow(t);
   if (d.r) o.report[d.r] = t.value;

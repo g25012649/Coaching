@@ -58,13 +58,18 @@
     return t.replace(/(\d+) (?:virgule|point) (\d+)/gi, '$1,$2').replace(/(\d+)(?: ?(?:kg|kilos?))? et demie?(?!\p{L})/giu, '$1,5').replace(/(\d+) (\d{3})(?!\d)/g, '$1$2');
   }
 
+  // Texte écrit ou collé : retire la mise en forme et ramène les notations courtes à des phrases.
+  const plain = t => String(t || '').normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\u00a0\u202f\t]/g, ' ').replace(/\*\*|__|`/g, '').split('\n').map(l => l.replace(/^(?: *(?:[>#]+|[-•–*]+(?= ))) */g, '').trim()).join('\n');
+  const tidy = t => plain(t).replace(/ *\n\s*/g, '\n').trim().replace(/([^\n])\n/g, (_, c) => /[.,;:!?]/.test(c) ? c + ' ' : c + '. ')
+    .replace(/(\d+) ?[x×*] ?(\d+) ?[x×*] ?(\d+(?:[.,]\d+)?) ?(?:kg|kilos?)?(?![\p{L}\d])/giu, '$1 x $2 à $3 kg').replace(/ ?@ ?(?=\d)/g, ' à ').replace(/ ?\((\d+(?:[.,]\d+)? ?(?:kg|kilos?))\)/gi, ' à $1').replace(/\s+/g, ' ').trim();
+
   const STOP = new Set(("on a fait du de la le les des d l un une puis ensuite apres et aussi avec il elle je j lui ai as fais faire enchaine enchaines termine terminer fini finit finir commence commencer par pour sur en au aux exercice exercices exo exos aujourd hui hier matin soir seance muscu petit petite bon bonne alors donc euh voila encore plus monte montes descendu charge charges serie series reps repetitions ca c est ete etait s sont ont nous vous tu avait avant la-dessus travaille travail bas haut corps jambes debut debute premier premiere deuxieme troisieme dernier derniere cette ce soit total poids chaque refait repris attaque attaques passe passes suivi suivie kilos kg fois ou y client cliente coaching echauffement environ bonjour salut belle merci heure heures").split(' '));
   const REMARK = /(?<![a-z])(?:est|etait|pas|tres|bien|mal|mais|parce|que|qu|qui|trop|peu|difficile|dur|facile|fatigue|fatiguee|repos|recup|recuperation|minutes?|secondes?|heures?)(?![a-z])/;
   const PAIN = /(?<![a-z])(?:mal|douleurs?|douloureu\w*|gene\w*|pique\w*|coince\w*|raide\w*|bless\w*|sensible\w*|tendinite|pincement|craqu\w*|inflamm\w*)(?![a-z])/;
   const BREAK = /[;!?\n¤]|[,.](?!\d)|(?<![a-z])(?:puis|ensuite|apres)(?![a-z])/g;
 
   function parse(raw, ctx = {}) {
-    const T = words(String(raw || '').normalize('NFC').replace(/\s+/g, ' ').trim()), n = fold(T), today = ctx.today || new Date();
+    const T = words(tidy(raw)), n = fold(T), today = ctx.today || new Date();
     let m = n; const used = [], soft = [];
     const mask = (a, b, c) => { m = m.slice(0, a) + c.repeat(b - a) + m.slice(b); (c === '#' ? used : soft).push([a, b]); };
     const out = { client: null, newName: '', date: null, min: null, exos: [], notes: '', text: T };
@@ -74,7 +79,7 @@
     for (const c of ctx.clients || []) { const f = fold(c.name).trim(); if (!f) continue; const full = new RegExp(EDGE + re2(f) + END).exec(n), first = new RegExp(EDGE + re2(f.split(' ')[0]) + END).exec(n); if (full || first) hits.push({ c, full: !!full, at: (full || first).index, len: (full || first)[0].length }); }
     const best = hits.some(h => h.full) ? hits.filter(h => h.full) : hits;
     if (best.length === 1) out.client = best[0].c.id;
-    else if (!best.length) { const w = /(?:avec|[Ss]éance (?:de|avec|pour)|[Cc]liente?|[Pp]our) (\p{Lu}[\p{L}-]+(?: \p{Lu}[\p{L}-]+)?)/u.exec(T); if (w && !NAMES.some(x => fold(x).startsWith(fold(w[1])))) { out.newName = w[1]; hits.push({ at: w.index + w[0].length - w[1].length, len: w[1].length }); } }
+    else if (!best.length) { const w = /(?:avec|[Ss]éance (?:de|avec|pour)|[Cc]liente?(?: ?:)?|[Pp]our) (\p{Lu}[\p{L}-]+(?: \p{Lu}[\p{L}-]+)?)/u.exec(T); if (w && !NAMES.some(x => fold(x).startsWith(fold(w[1])))) { out.newName = w[1]; hits.push({ at: w.index + w[0].length - w[1].length, len: w[1].length }); } }
     const who = new Set(hits.flatMap(h => n.slice(h.at, h.at + h.len).split(/[ -]/)));
 
     /* ce qui parle d'une autre séance ne compte pas dans celle-ci */
@@ -98,6 +103,9 @@
     const MO = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
     if ((q = new RegExp(`(?<![a-z])(?:le )?(\\d{1,2})(?:er)? (${MO.join('|')})(?: (20\\d\\d))?(?![a-z])`).exec(m)) && +q[1] >= 1 && +q[1] <= 31) {
       const y = +(q[3] || today.getFullYear()), d = new Date(y, MO.indexOf(q[2]), +q[1]); if (!q[3] && d > today) d.setFullYear(y - 1);
+      out.date = d; mask(q.index, q.index + q[0].length, '#');
+    } else if ((q = /(?:^|(?<![a-z])(?:le|du|date ?:) )(\d{1,2})\/(\d{1,2})(?:\/(20\d\d|\d\d))?(?![\d/])/.exec(m) || /(?<!\d)(\d{1,2})\/(\d{1,2})\/(20\d\d|\d\d)(?!\d)/.exec(m)) && +q[1] >= 1 && +q[1] <= 31 && +q[2] >= 1 && +q[2] <= 12) {
+      const y = q[3] ? +q[3] % 2000 + 2000 : today.getFullYear(), d = new Date(y, q[2] - 1, +q[1]); if (!q[3] && d > today) d.setFullYear(y - 1);
       out.date = d; mask(q.index, q.index + q[0].length, '#');
     } else if (/(?<![a-z-])avant[- ]hier(?![a-z])/.test(m)) out.date = back(2);
     else if (/(?<![a-z])hier(?![a-z])/.test(m)) out.date = back(1);
@@ -239,6 +247,25 @@
   function re2(f) { return f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[ -]+/g, '[ -]+'); }
   // Une pause vaut un point, sauf si la phrase continue (« … à 60 kg »).
   const join = (a, b) => !a ? b : !b ? a : a + (/[.,;!?]$/.test(a) ? ' ' : /^(?:à|a|de|avec|kg|kilos?|et|la dernière|séries?|fois|x|\d)(?!\p{L})/iu.test(b) ? ' ' : '. ') + b;
-  const api = { parse, join, words, TIMED, NAMES };
+  // Plusieurs séances collées d'un coup : une entrée par séance. aside = texte autour, qui n'appartient à aucune séance.
+  const DAY = '(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)', MONTH = '(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre)';
+  function split(raw, ctx = {}) {
+    const t = plain(raw).trim(), who = (ctx.clients || []).map(c => re2(c.name.trim().split(/\s+/)[0])).filter(Boolean).join('|');
+    const start = new RegExp(`^(?:(?:[Ll]a|[Uu]ne|[Mm]a) )?[Ss][ée]ance (?:(?:n° ?)?\\d+(?= *(?:[:.\\n-]|$))|(?:avec|de|pour|:) ?(?:\\p{Lu}${who ? `|(?:${who})(?!\\p{L})` : ''})|du (?:\\d|${DAY}))`, 'u');
+    const line = new RegExp(`^(?:Avec \\p{Lu}|Cliente? ?:|(?:[Dd]ate ?: ?|[Ll]e )?(?:${DAY} )?\\d{1,2}(?:er)? ${MONTH}|(?:[Dd]ate ?: ?|[Ll]e )?\\d{1,2}\\/\\d{1,2}(?![\\d]))`, 'iu');
+    const cuts = [0]; for (const b of t.matchAll(/\n+|[.!?] +/g)) { const i = b.index + b[0].length, rest = t.slice(i); if (start.test(rest) || (b[0].includes('\n') && line.test(rest))) cuts.push(i); }
+    const sets = (x, k) => parse(x, ctx).exos.some(e => e.sets.some(q => q.reps || (k && q.kg))), list = [], aside = []; let acc = '';
+    cuts.forEach((c, i) => {
+      const part = t.slice(c, cuts[i + 1] ?? t.length);
+      if (!i && cuts.length > 1 && /\n\s*\n\s*$/.test(part) && !start.test(part) && !line.test(part) && !sets(part)) { aside.push(part.trim()); return; }
+      acc += part; if (sets(acc, true)) { list.push(acc.trim()); acc = ''; }
+    });
+    if (acc.trim()) { if (list.length) list[list.length - 1] += '\n\n' + acc.trim(); else list.push(acc.trim()); }
+    if (list.length < 2) return { list: [t], aside: [] };
+    const p = list[list.length - 1].split(/\n\s*\n/); let k = p.length; while (k > 1 && !sets(p[k - 1])) k--;
+    aside.push(...p.slice(k)); list[list.length - 1] = p.slice(0, k).join('\n\n');
+    return { list, aside };
+  }
+  const api = { parse, split, join, words, TIMED, NAMES };
   if (typeof module !== 'undefined') module.exports = api; else root.Parse = api;
 })(this);

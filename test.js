@@ -81,3 +81,25 @@ test('compte rendu : comparaison, sans regarder les séances suivantes', () => {
 });
 test('fichier Word : zip lisible', () => { const f = Dx.make([['title', 'A & <b>\u0001'], ['text', 'é\nligne 2'], ['table', ['x'], [['y']], [1]]]), t = new TextDecoder().decode(f); a.equal(t.slice(0, 2), 'PK'); a.match(t, /A &amp; &lt;b&gt;</); });
 test('les réponses déjà envoyées avec l’ancien code restent lisibles', () => { a.equal(L.readReply('Code : JUJU.aaaaaa1.8.3.2.128').id, 'aaaaaa1'); a.match(L.replyText('aaaaaa1', { difficulty: 8, feeling: 'Bien', level: 'Aucune', zones: [], note: '' }), /COACH\.aaaaaa1/); });
+
+/* ---- texte écrit ou collé ---- */
+const ecrits = {
+  'Squat 4x8 60kg\nDéveloppé couché 3x10 40kg\nTractions 3x8': 'Squat 4 × 8 à 60 kg | Développé couché 3 × 10 à 40 kg | Tractions 3 × 8',
+  '- Squat : 4x8x62,5\n- Rowing barre : 3 x 10 @ 40 kg\n- Gainage : 3x45s': 'Squat 4 × 8 à 62,5 kg | Rowing barre 3 × 10 à 40 kg | Gainage 3 × 45 s',
+  'Squat\n4 x 8 (60 kg)\n\nLeg curl\n3 x 12 (35 kg)': 'Squat 4 × 8 à 60 kg | Leg curl 3 × 12 à 35 kg',
+  '• Hip thrust 4 séries de 10 à 80 kg\n• Dips 3 séries de 8': 'Hip thrust 4 × 10 à 80 kg | Dips 3 × 8'
+};
+for (const t in ecrits) test('écrit : ' + t.slice(0, 30).replace(/\n/g, ' / '), () => a.equal(sh(go(t)), ecrits[t]));
+test('date en chiffres, sans confondre une note sur 10', () => { a.equal(L.today(go('Séance du 03/12 avec Zoé, squat 3x5').date), '2026-12-03'); a.equal(go('Squat 3x5 à 80 kg, difficulté 8/10').date, null); a.equal(go('Client : Paul\nSquat 3x5').newName, 'Paul'); });
+const marc = ['3 décembre, une heure. Squat 4 séries de 8 à 60 kilos. Développé couché 4 séries de 8 à 50 kilos. Gainage 3 fois 30 secondes.', '17 décembre, une heure. Squat 4 séries de 8 à 70 kilos. Développé couché 4 séries de 6 à 55 kilos. Légère gêne à l\'épaule droite.', '24 décembre, une heure. Squat 4 séries de 8 à 70 kilos. La prochaine fois, on monte à 75 au squat.'].map(x => 'Séance avec Marc le ' + x);
+test('plusieurs séances collées, avec le texte autour', () => {
+  const s = P.split('Voici trois séances d\'un client fictif, Marc. Touche le micro.\n\n' + marc.map((x, i) => `**Séance ${i + 1}**\n> ${x}`).join('\n\n') + '\n\nJ\'ai testé ces textes.\n\nLes 75 kilos au squat devraient se retrouver dans l\'appli.', { clients: cl });
+  a.equal(s.list.length, 3); a.equal(s.aside.length, 3);
+  const r = s.list.map(go); a.deepEqual(r.map(x => L.today(x.date)), ['2026-12-03', '2026-12-17', '2026-12-24']); a.deepEqual(r.map(x => x.newName), ['Marc', 'Marc', 'Marc']);
+  a.equal(sh(r[2]), 'Squat 4 × 8 à 70 kg'); a.match(r[1].notes, /surveiller :\n- Légère gêne/); a.doesNotMatch(r[2].notes, /testé/); a.doesNotMatch(r[0].notes, /Séance|Remarques/);
+  a.equal(P.split(marc.join(' '), {}).list.length, 3); a.equal(P.split(marc.join('\n'), {}).list.length, 3);
+});
+test('séances par dates, et une seule séance jamais coupée', () => {
+  const s = P.split('Client : Zoé\n03/12\nSquat 4x8 60kg\n10/12\nSquat 4x8 65kg', { clients: cl }); a.equal(s.list.length, 2); a.equal(go(s.list[0]).client, '2'); a.equal(sh(go(s.list[1])), 'Squat 4 × 8 à 65 kg');
+  for (const t of [marc[0], "Séance avec Zoé d'une heure\n\nSquat 4x8 60kg\n\nBonne séance.\n\nLa prochaine séance on monte à 65", 'Séance de 60 min. Squat 3x5. Séance avec beaucoup d\'énergie.']) { const x = P.split(t, { clients: cl }); a.equal(x.list.length, 1, t); a.equal(x.aside.length, 0); }
+});
