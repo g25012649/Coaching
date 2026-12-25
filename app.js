@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const L = Lib, P = Parse, S = Stats, C = Charts, KEY = 'juju-muscu-v1', app = document.getElementById('app');
+const L = Lib, P = Parse, S = Stats, C = Charts, R = Report, KEY = 'juju-muscu-v1', app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const date = (s, o = { weekday: 'long', day: 'numeric', month: 'long' }) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('fr-FR', o); };
 const short = s => date(s, { day: 'numeric', month: 'short' });
@@ -125,14 +125,48 @@ function vSession(s) {
     ${ex.length ? `<table>${ex.map(e => { const last = L.lastPerf(state, s, e.name); return `<tr><td><b>${esc(e.name)}</b>${e.note ? `<br><span class="mute">${esc(e.note)}</span>` : ''}${last ? `<br><span class="mute">Le ${short(last.date)} : ${esc(L.setsText(last.sets))}</span>` : ''}</td><td>${esc(L.setsText(e.sets) || (L.top(e.sets) ? L.kg(L.top(e.sets)) + ' kg' : 'Fait'))}</td></tr>`; }).join('')}</table>` : '<p class="mute">Aucun exercice noté.</p>'}</section>
     ${s.notes ? `<section class="stack"><h2>Notes pour toi</h2><p class="pre">${esc(s.notes)}</p></section>` : ''}
     ${f ? `<section class="stack"><h2>Retour du client</h2><p>Difficulté ${esc(f.difficulty)}/10. Ressenti : ${esc(String(f.feeling).toLowerCase())}. Courbatures : ${esc(String(f.level).toLowerCase())}${(f.zones || []).length ? ` (${esc(f.zones.join(', ').toLowerCase())})` : ''}.</p>${f.note ? `<p>« ${esc(f.note)} »</p>` : ''}</section>` : ''}
-    <section class="stack"><h2>Envoyer à ${esc(first(c))}</h2>
+    ${ex.length ? `<section class="stack"><h2>Compte rendu complet</h2><p class="mute">La séance, l'évolution par rapport aux précédentes, les graphiques et une proposition pour la suite. Tu peux tout modifier.</p><button class="pri wide" data-a="report">${s.report ? 'Ouvrir le compte rendu' : 'Créer le compte rendu'}</button></section>` : ''}
+    <section class="stack"><h2>Envoyer un récap à ${esc(first(c))}</h2>
       <div><label for="s-comment">Ton commentaire</label><textarea id="s-comment" data-k="comment" rows="3" placeholder="Ex. : belle profondeur au squat">${esc(s.comment)}</textarea></div>
-      <button class="pri wide" data-a="send" data-by="wa">Envoyer par WhatsApp</button>
+      <button class="wide" data-a="send" data-by="wa">Envoyer par WhatsApp</button>
       <div class="two"><button data-a="send" data-by="sms">SMS</button><button data-a="send" data-by="copy">Copier</button></div>
       ${c.phone ? '' : '<p class="mute">Ajoute son numéro dans sa fiche pour ouvrir directement la conversation.</p>'}
       <details><summary>Voir le message</summary><p class="note pre" id="msg"></p></details>
       ${s.sentAt && !f ? '<a class="btn wide" href="#/reponse">Enregistrer sa réponse</a>' : ''}</section>`);
 }
+/* ---------- compte rendu complet ---------- */
+const plan = s => Array.isArray(s.report.plan) ? s.report.plan : (s.report.plan = []);
+const drawn = s => R.charts(state, s).map(g => g.kind === 'bars'
+  ? C.bars(g.pts.map(p => ({ v: p.v, value: mass(p.v), label: date(p.date, { day: 'numeric', month: 'numeric' }), full: full(p.date) })), { title: g.title })
+  : C.line(g.pts.map(p => ({ ...p, value: val(p.v, g.unit), label: short(p.date), full: full(p.date) })), { title: g.title })).join('');
+const area = (k, label, v) => `<div><label for="r-${k}">${label}</label><textarea id="r-${k}" class="grow" data-r="${k}" rows="2">${esc(v)}</textarea></div>`;
+function vReport(s) {
+  const c = client(s.clientId), r = s.report, rows = R.table(state, s);
+  return page('Compte rendu', `${c.name}, ${date(s.date)}`, ['#/seance/' + s.id, 'Séance'], `
+    <p class="note">Tout est modifiable : touche un texte pour le changer. Le document reprend tes notes privées, relis-le avant de l'envoyer.</p>
+    ${r.sig !== R.sig(s) ? '<div class="note"><p>La séance a changé depuis la création de ce compte rendu. Les textes et la proposition datent d\'avant.</p></div>' : ''}
+    ${area('intro', 'Résumé', r.intro)}
+    <section class="stack"><h2>Exercices réalisés</h2><table>${rows.map(x => `<tr><td><b>${esc(x.name)}</b>${x.last ? `<br><span class="mute">Avant : ${esc(x.last)}</span>` : ''}</td><td>${esc(x.now)}<br><span class="mute">${esc(x.evo)}</span></td></tr>`).join('')}</table></section>
+    <section class="stack"><h2>Progression</h2>${area('progress', 'Par rapport aux séances d\'avant', r.progress)}</section>${drawn(s)}
+    ${area('watch', 'Points à surveiller', r.watch)}${area('remarks', 'Remarques', r.remarks)}
+    <section class="stack"><h2>Proposition pour la prochaine séance</h2><p class="mute">Calculée à partir des séances notées. À vérifier par toi.</p>
+      ${plan(s).map((p, i) => `<div class="exo" data-p="${i}"><input class="name" data-q="name" aria-label="Exercice" placeholder="Exercice" value="${esc(p.name)}"><input data-q="todo" aria-label="À faire" placeholder="Ex. : 4 × 8 à 60 kg" value="${esc(p.todo)}"><textarea class="grow" data-q="why" rows="1" aria-label="Pourquoi" placeholder="Pourquoi">${esc(p.why)}</textarea><button class="del" data-a="delplan">Retirer</button></div>`).join('')}
+      <button class="wide" data-a="addplan">Ajouter un exercice</button></section>
+    ${area('after', 'Pour les séances suivantes', r.after)}
+    <section class="stack"><button class="pri wide" data-a="word">Partager en document Word</button><p class="mute">Le fichier contient les graphiques et s'ouvre dans Pages ou Word, où tu peux encore le modifier.</p></section>
+    <button class="del" data-a="rebuild">Refaire à partir de la séance</button>`);
+}
+function wordFile(s) {
+  const c = client(s.clientId), r = s.report, rows = R.table(state, s), txt = (t, v) => String(v || '').trim() ? [['h', t], ['text', v]] : [], pl = plan(s).filter(p => p.name || p.todo);
+  const b = Docx.make([['title', 'Compte rendu de séance'], ['sub', `${c.name}, ${date(s.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${state.coach.name ? `. Coach : ${state.coach.name}` : ''}`],
+    ...txt('Résumé', r.intro), ['h', 'Exercices réalisés'], ['table', ['Exercice', 'Aujourd\'hui', 'Dernière fois', 'Évolution'], rows.map(x => [x.name, x.now, x.last, x.evo]), [.26, .28, .28, .18]],
+    ...txt('Progression', r.progress), ...R.charts(state, s).flatMap(g => [['cap', g.title], ['image', g.title, Docx.png(g)]]),
+    ...txt('Points à surveiller', r.watch), ...txt('Remarques', r.remarks),
+    ...(pl.length ? [['h', 'Proposition pour la prochaine séance'], ['table', ['Exercice', 'À faire', 'Pourquoi'], pl.map(p => [p.name, p.todo, p.why]), [.26, .3, .44]]] : []), ...txt('Pour les séances suivantes', r.after)]);
+  return new File([b], `compte-rendu-${L.norm(c.name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client'}-${s.date}.docx`, { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+}
+// Agrandit les zones de texte à la taille de leur contenu.
+const grow = t => { t.rows = 1; t.rows = Math.min(30, Math.max(1, Math.ceil((t.scrollHeight - 20) / parseFloat(getComputedStyle(t).lineHeight)))); };
 function vSettings() {
   return page('Réglages', '', ['#/', 'Accueil'], `
     <section class="stack"><h2>Tes coordonnées</h2>${field('k-name', 'Ton prénom', state.coach.name, 'data-coach="name"')}${field('k-phone', 'Ton numéro WhatsApp', state.coach.phone, 'data-coach="phone" type="tel" placeholder="06 12 34 56 78"')}<p class="mute">Ton prénom et ton numéro sont inclus dans le lien envoyé aux clients, pour que leur réponse t'arrive directement.</p></section>
@@ -229,8 +263,9 @@ function render() {
   if (kind !== 'seance') justMade = '';
   let exo = ''; if (c && tab === 'exo') { try { exo = decodeURIComponent(arg || ''); } catch (e) { } }
   if (exo && !S.exercise(state, c.id, exo).pts.length) exo = '';
-  app.innerHTML = kind === 'nouveau' ? vNew() : kind === 'reponse' ? vReply() : kind === 'dicter' ? vTalk(client(id)) : kind === 'qui' && pending ? vWho() : c ? (exo ? vExo(c, exo) : vClient(c, tab)) : s && client(s.clientId) ? (tab === 'modifier' ? vEdit(s) : vSession(s)) : kind === 'reglages' ? vSettings() : vHome();
+  app.innerHTML = kind === 'nouveau' ? vNew() : kind === 'reponse' ? vReply() : kind === 'dicter' ? vTalk(client(id)) : kind === 'qui' && pending ? vWho() : c ? (exo ? vExo(c, exo) : vClient(c, tab)) : s && client(s.clientId) ? (tab === 'modifier' ? vEdit(s) : tab === 'bilan' && s.report ? vReport(s) : vSession(s)) : kind === 'reglages' ? vSettings() : vHome();
   if (s) preview(s);
+  document.querySelectorAll('.grow').forEach(grow);
 }
 const preview = s => { const m = document.getElementById('msg'); if (m) m.textContent = text(s); };
 const text = s => L.message(s, client(s.clientId), state.coach, L.phone(state.coach.phone) ? base : '', date(s.date));
@@ -239,13 +274,16 @@ async function copy(t) { try { await navigator.clipboard.writeText(t); return tr
 // Deux touches pour supprimer : la première change le libellé.
 function sure(b) { if (b.dataset.sure) return true; b.dataset.sure = 1; b.textContent = 'Toucher encore pour supprimer'; return false; }
 
-async function backup() {
-  const f = new File([JSON.stringify(state)], `juju-sauvegarde-${L.today()}.json`, { type: 'application/json' });
+// true si le fichier est parti, false si l'utilisateur a refermé la feuille de partage.
+async function give(f) {
   try {
     if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] });
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); }
-  } catch (e) { if (e.name !== 'AbortError') toast('Sauvegarde impossible'); return; }
-  if (broken) return;
+    return true;
+  } catch (e) { if (e.name !== 'AbortError') toast('Partage impossible, réessaie'); return false; }
+}
+async function backup() {
+  if (!await give(new File([JSON.stringify(state)], `juju-sauvegarde-${L.today()}.json`, { type: 'application/json' })) || broken) return;
   state.backupAt = Date.now(); save(); render(); toast('Sauvegarde créée');
 }
 function newSession(c, from) {
@@ -257,6 +295,11 @@ function keep(b) { const y = scrollY, { a, v } = b.dataset; render(); scrollTo(0
 let restoring = null;
 const acts = {
   backup, sort,
+  report() { const s = here(); if (!s.report) { s.report = R.build(state, s); save(); } go('#/seance/' + s.id + '/bilan'); },
+  rebuild(b) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Toucher encore : tes modifications seront perdues'; return; } const s = here(); s.report = R.build(state, s); save(); render(); scrollTo(0, 0); toast('Compte rendu refait'); },
+  addplan() { const s = here(), y = scrollY; plan(s).push({ name: '', todo: '', why: '' }); save(); render(); scrollTo(0, y); const n = document.querySelectorAll('[data-q=name]'); n[n.length - 1].focus(); },
+  delplan(b) { const y = scrollY; plan(here()).splice(+b.closest('[data-p]').dataset.p, 1); save(); render(); scrollTo(0, y); },
+  async word() { let f; try { f = wordFile(here()); } catch (e) { return toast('Document impossible à créer'); } await give(f); },
   period(b) { period = b.dataset.v; keep(b); },
   measure(b) { measure = b.dataset.v; keep(b); },
   talk(b) { location.hash = b.dataset.h; render(); startRec(); },
@@ -310,7 +353,10 @@ app.addEventListener('input', e => {
   const t = e.target, d = t.dataset, o = here();
   if (t.id === 'talk') { state.draft = t.value; save(); return; }
   if (t.id === 'fbnote') { fb.note = t.value; return; }
-  if (d.coach) state.coach[d.coach] = t.value;
+  if (t.classList.contains('grow')) grow(t);
+  if (d.r) o.report[d.r] = t.value;
+  else if (d.q) plan(o)[+t.closest('[data-p]').dataset.p][d.q] = t.value;
+  else if (d.coach) state.coach[d.coach] = t.value;
   else if (d.c) { if (d.c === 'name' && !t.value.trim()) return; o[d.c] = t.value; }
   else if (d.k) { if (d.k === 'date' && !t.value) return; o[d.k] = t.value; preview(o); }
   else if (d.e || d.s) {

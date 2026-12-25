@@ -54,3 +54,29 @@ test('suivi : totaux, périodes et regroupement', () => {
 test('suivi : unités et durées', () => { const x = { sessions: [{ id: 'a', clientId: 'c', date: '2026-12-01', created: 1, exos: [{ name: 'Gainage', sets: [{ reps: '45', kg: '', u: 's' }] }, { name: 'Tractions', sets: [S('', 6), S('', 8)] }] }] }; a.equal(St.exercise(x, 'c', 'gainage').unit, 's'); a.deepEqual(St.exercise(x, 'c', 'tractions').pts.map(p => p.v), [8]); a.equal(St.overview(x, 'c', '8s', new Date(2026, 11, 5)).volume, 0); });
 test('chaque exercice connu a un muscle', () => { for (const n of [...L.EXOS.map(e => e[0]), ...P.NAMES]) a.notEqual(St.muscle(n), 'Autres', n); a.equal(St.muscle('Leg curl'), 'Fessiers et ischios'); a.equal(St.muscle('Curl biceps'), 'Bras'); a.equal(St.muscle('Développé militaire'), 'Épaules'); a.equal(St.muscle('Développé couché'), 'Pectoraux'); });
 test('graduations rondes', () => { a.deepEqual(St.ticks(60, 80), [60, 70, 80]); a.equal(St.ticks(0, 3200, true)[0], 0); a.ok(St.ticks(70, 70).length >= 2); });
+
+/* ---- compte rendu ---- */
+const Rp = require('./report.js'), Dx = require('./docx.js');
+const E = (name, ...sets) => ({ name, note: '', sets }), n = (k, kg, r) => Array.from({ length: k }, () => S(String(kg), String(r)));
+const se = (id, date, exos, o = {}) => ({ id, clientId: 'c', date, created: +date.slice(8), min: '60', exos, notes: '', fb: null, ...o });
+const planOf = (...ss) => Object.fromEntries(Rp.build({ sessions: ss }, ss[ss.length - 1]).plan.map(p => [p.name, p.todo]));
+const A = se('s1', '2026-12-01', [E('Squat', ...n(4, 60, 8)), E('Tractions', ...n(3, '', 6)), E('Développé couché', ...n(3, 40, 10))]);
+test('proposition : progresse seulement si la charge est tenue', () => {
+  a.deepEqual(planOf(A), { Squat: '4 × 8 à 60 kg', Tractions: '3 × 6', 'Développé couché': '3 × 10 à 40 kg' });
+  a.deepEqual(planOf(A, se('s2', '2026-12-08', A.exos)), { Squat: '4 × 8 à 62,5 kg', Tractions: '3 × 7', 'Développé couché': '3 × 10 à 42,5 kg' });
+  a.equal(planOf(A, se('s2', '2026-12-08', [E('Squat', ...n(4, 65, 8))])).Squat, '4 × 8 à 65 kg');
+  a.equal(planOf(A, se('s2', '2026-12-08', [E('Squat', ...n(4, 60, 6))])).Squat, '4 × 6 à 60 kg');
+  a.equal(planOf(A, se('s2', '2026-12-08', A.exos, { fb: { difficulty: 9, feeling: 'Fatigué', level: 'Fortes', zones: [] } })).Squat, '4 × 8 à 60 kg');
+});
+test('proposition : douleur et objectif du coach', () => {
+  const p = planOf(A, se('s2', '2026-12-08', A.exos, { notes: 'À surveiller :\n- Un peu mal au genou droit' })); a.equal(p.Squat, '4 × 8 à 60 kg'); a.equal(p['Développé couché'], '3 × 10 à 42,5 kg');
+  a.equal(planOf(A, se('s2', '2026-12-08', A.exos, { notes: 'À surveiller :\n- Douleur en fin de séance' }))['Développé couché'], '3 × 10 à 40 kg');
+  a.equal(planOf(A, se('s2', '2026-12-08', A.exos, { notes: 'Prochaine séance :\n- La prochaine fois on monte à 72 au squat' })).Squat, '4 × 8 à 72 kg');
+  a.equal(planOf(A, se('s2', '2026-12-08', A.exos, { notes: 'Prochaine séance :\n- On passe à 12 reps au squat' })).Squat, '4 × 8 à 62,5 kg');
+});
+test('compte rendu : comparaison, sans regarder les séances suivantes', () => {
+  const b = se('s2', '2026-12-08', [E('Squat', ...n(4, 65, 8))]), z = se('s3', '2026-12-15', [E('Squat', ...n(4, 90, 8))]), state = { sessions: [A, b, z] }, r = Rp.build(state, b);
+  a.match(r.progress, /Squat : 65 kg, soit \+5 kg depuis le 1 décembre\. Nouveau record/); a.match(r.intro, /2e séance suivie/);
+  a.equal(Rp.table(state, b)[0].evo, '+5 kg'); a.deepEqual(Rp.charts(state, b)[0].pts.map(p => p.v), [60, 65]); a.equal(Rp.charts(state, A).length, 0);
+});
+test('fichier Word : zip lisible', () => { const f = Dx.make([['title', 'A & <b>\u0001'], ['text', 'é\nligne 2'], ['table', ['x'], [['y']], [1]]]), t = new TextDecoder().decode(f); a.equal(t.slice(0, 2), 'PK'); a.match(t, /A &amp; &lt;b&gt;</); });
