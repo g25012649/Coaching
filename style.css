@@ -87,3 +87,9 @@ td:last-child,th:last-child{text-align:right;padding-left:14px}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;width:max-content;max-width:90vw}
 #toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* Appli installée sur iPhone : iOS floute une bande d'environ 35 px sous la barre d'état. On place le contenu dessous,
+   et une bande opaque évite que le texte défile derrière l'heure. */
+@supports(-webkit-touch-callout:none){@media(display-mode:standalone){
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--bg);z-index:5}
+header>div{padding-top:calc(32px + env(safe-area-inset-top))}
+}}
